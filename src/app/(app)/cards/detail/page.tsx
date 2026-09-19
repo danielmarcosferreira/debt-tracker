@@ -116,7 +116,9 @@ function CardDetail() {
   }
 
   const overallBalance = cardBalance(card.id, expenses);
-  const balance = month ? cardBalance(card.id, cardExpenses) : overallBalance;
+  const invoicePaid = !!month && !!card.paidInvoiceCycles?.includes(month);
+  // A whole invoice marked as paid clears the month even if its expenses aren't individually ticked.
+  const balance = month ? (invoicePaid ? 0 : cardBalance(card.id, cardExpenses)) : overallBalance;
   const invoiceTotal = month ? cardExpenses.reduce((sum, e) => sum + e.amount, 0) : null;
   const pct = card.limit ? Math.min(100, Math.round((overallBalance / card.limit) * 100)) : null;
 
@@ -165,13 +167,29 @@ function CardDetail() {
 
           <div className="mt-4 flex items-end justify-between gap-3">
             {month ? (
-              <div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {t("cardDetail.remainingToPay")}
-                </p>
-                <p className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                  {formatCurrency(balance, card.currency)}
-                </p>
+              <div className="flex gap-6">
+                <div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {t("cardDetail.invoiceTotal")}
+                  </p>
+                  <p className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                    {formatCurrency(invoiceTotal!, card.currency)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {t("cardDetail.remainingToPay")}
+                  </p>
+                  <p
+                    className={`text-2xl font-semibold tabular-nums ${
+                      balance === 0
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-slate-900 dark:text-slate-100"
+                    }`}
+                  >
+                    {formatCurrency(balance, card.currency)}
+                  </p>
+                </div>
               </div>
             ) : (
               <div>
