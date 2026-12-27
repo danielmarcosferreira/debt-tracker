@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Sheet } from "./ui/Sheet";
+import { Sheet, SheetFooter } from "./ui/Sheet";
+import { faceColor } from "./cycle";
 import { Button } from "./ui/Button";
 import { CurrencyInput, Field, Input, Select } from "./ui/Input";
 import { useAuth } from "@/lib/auth-context";
 import { useLanguage } from "@/lib/language-context";
 import { addCard, updateCard } from "@/lib/data";
+import { DEFAULT_CLOSING_DAYS_BEFORE } from "@/lib/billing";
 import { CARD_COLORS, CURRENCIES } from "@/lib/types";
 import type { Card, CurrencyCode } from "@/lib/types";
 
@@ -68,6 +70,9 @@ function CardForm({
   const [last4, setLast4] = useState(editing?.last4 ?? "");
   const [limit, setLimit] = useState(editing?.limit?.toString() ?? "");
   const [dueDay, setDueDay] = useState(editing?.dueDay?.toString() ?? "");
+  const [closingDays, setClosingDays] = useState(
+    (editing?.closingDaysBefore ?? DEFAULT_CLOSING_DAYS_BEFORE).toString()
+  );
   const [color, setColor] = useState(editing?.color ?? CARD_COLORS[0]);
   const [currency, setCurrency] = useState<CurrencyCode>(
     editing?.currency ?? profile?.defaultCurrency ?? "USD"
@@ -84,6 +89,7 @@ function CardForm({
         last4: last4.trim() || undefined,
         limit: limit ? Number(limit) : undefined,
         dueDay: dueDay ? Number(dueDay) : undefined,
+        closingDaysBefore: dueDay && closingDays !== "" ? Number(closingDays) : undefined,
         color,
         currency,
       };
@@ -109,7 +115,7 @@ function CardForm({
           placeholder={t("cardForm.namePlaceholder")}
         />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 items-end gap-3">
         <Field label={t("cardForm.bank")} htmlFor="bank">
           <Input
             id="bank"
@@ -121,6 +127,7 @@ function CardForm({
         <Field label={t("cardForm.last4")} htmlFor="last4">
           <Input
             id="last4"
+            inputMode="numeric"
             value={last4}
             maxLength={4}
             onChange={(e) => setLast4(e.target.value.replace(/\D/g, ""))}
@@ -128,7 +135,7 @@ function CardForm({
           />
         </Field>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 items-end gap-3">
         <Field label={t("cardForm.limit")} htmlFor="limit">
           <CurrencyInput
             id="limit"
@@ -152,10 +159,12 @@ function CardForm({
           </Select>
         </Field>
       </div>
+      <div className="grid grid-cols-2 items-end gap-3">
       <Field label={t("cardForm.dueDay")} htmlFor="dueDay">
         <Input
           id="dueDay"
           type="number"
+          inputMode="numeric"
           min="1"
           max="31"
           value={dueDay}
@@ -163,24 +172,41 @@ function CardForm({
           placeholder="5"
         />
       </Field>
+      <Field label={t("cardForm.closingDays")} htmlFor="closingDays">
+        <Input
+          id="closingDays"
+          type="number"
+          inputMode="numeric"
+          min="0"
+          max="25"
+          value={closingDays}
+          disabled={!dueDay}
+          onChange={(e) => setClosingDays(e.target.value)}
+        />
+      </Field>
+      </div>
+      <p className="-mt-2 text-xs text-muted">{t("cardForm.closingHint")}</p>
       <Field label={t("cardForm.color")} htmlFor="color">
         <div className="flex flex-wrap gap-2">
-          {CARD_COLORS.map((c) => (
+          {CARD_COLORS.map((c, i) => (
             <button
               type="button"
               key={c}
               onClick={() => setColor(c)}
-              className={`h-8 w-8 rounded-full ring-offset-2 transition dark:ring-offset-slate-900 ${color === c ? "ring-2 ring-slate-900 dark:ring-white" : ""}`}
-              style={{ backgroundColor: c }}
-              aria-label={c}
+              className={`h-11 w-11 rounded-full ring-offset-2 ring-offset-surface ${color === c ? "ring-2 ring-ink" : ""}`}
+              style={{ backgroundColor: faceColor(c) }}
+              aria-label={t("common.colorN", { n: i + 1 })}
+              aria-pressed={color === c}
             />
           ))}
         </div>
       </Field>
 
-      <Button type="submit" loading={saving} className="mt-2 w-full">
-        {editing ? t("cardForm.submitSave") : t("cardForm.submitAdd")}
-      </Button>
+      <SheetFooter>
+        <Button type="submit" loading={saving} className="w-full">
+          {editing ? t("cardForm.submitSave") : t("cardForm.submitAdd")}
+        </Button>
+      </SheetFooter>
     </form>
   );
 }

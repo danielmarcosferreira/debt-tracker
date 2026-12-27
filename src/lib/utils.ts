@@ -68,10 +68,22 @@ export function formatMonthYear(key: string, language: LanguageCode = "en") {
   return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
-/** Expenses dated within `monthKey` ("yyyy-MM"); returns `expenses` unchanged when `monthKey` is null. */
+/** The "yyyy-MM" invoice month an expense counts toward; older expenses without one use their purchase month. */
+export function billingMonth(e: Pick<Expense, "date" | "invoiceMonth">): string {
+  return e.invoiceMonth ?? e.date.slice(0, 7);
+}
+
+/** Whole months from key `a` to key `b`. */
+export function monthDiff(a: string, b: string): number {
+  const [ay, am] = a.split("-").map(Number);
+  const [by, bm] = b.split("-").map(Number);
+  return (by - ay) * 12 + (bm - am);
+}
+
+/** Expenses on the `monthKey` ("yyyy-MM") invoice; returns `expenses` unchanged when `monthKey` is null. */
 export function expensesInMonth(expenses: Expense[], monthKey: string | null): Expense[] {
   if (!monthKey) return expenses;
-  return expenses.filter((e) => e.date.slice(0, 7) === monthKey);
+  return expenses.filter((e) => billingMonth(e) === monthKey);
 }
 
 /**
@@ -92,7 +104,7 @@ export function expensesInScope(
 ): Expense[] {
   if (scope === "month") return expensesInMonth(expenses, monthKey);
   if (!todayMonthKey) return expenses;
-  return expenses.filter((e) => e.date.slice(0, 7) >= todayMonthKey);
+  return expenses.filter((e) => billingMonth(e) >= todayMonthKey);
 }
 
 /**
@@ -138,4 +150,17 @@ export function friendlyAuthError(err: unknown, language: LanguageCode = "en"): 
   const code = (err as { code?: string })?.code;
   const key = code ? AUTH_ERROR_KEYS[code] : undefined;
   return translate(language, key ?? "errors.generic");
+}
+
+export function totalsByCurrency(expenses: Pick<Expense, "amount" | "currency">[]) {
+  const totals: Partial<Record<CurrencyCode, number>> = {};
+  for (const e of expenses) totals[e.currency] = (totals[e.currency] ?? 0) + e.amount;
+  return totals;
+}
+
+/** "€240.00 + R$10.00": one figure per currency, never summed across them. */
+export function currencyList(expenses: Pick<Expense, "amount" | "currency">[], fallback: CurrencyCode = "USD") {
+  const entries = Object.entries(totalsByCurrency(expenses)) as [CurrencyCode, number][];
+  if (entries.length === 0) return formatCurrency(0, fallback);
+  return entries.map(([code, amount]) => formatCurrency(amount, code)).join(" + ");
 }

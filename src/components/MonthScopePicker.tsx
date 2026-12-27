@@ -5,71 +5,65 @@ import { useLanguage } from "@/lib/language-context";
 import { cn, formatMonthYear } from "@/lib/utils";
 import type { MonthScope } from "@/lib/hooks";
 
-export function MonthScopePicker({
-  scope,
-  setScope,
+export function MonthSwitcher({
   monthKey,
   isCurrentMonth,
   onPrevMonth,
   onNextMonth,
   onToday,
-}: MonthScope) {
+  allLabel,
+}: Pick<MonthScope, "monthKey" | "isCurrentMonth" | "onPrevMonth" | "onNextMonth" | "onToday"> & {
+  allLabel?: string;
+}) {
   const { t, language } = useLanguage();
+  const arrow = "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-brand disabled:opacity-0";
 
   return (
-    <div className="mb-4 flex flex-col gap-2.5">
-      <div className="flex w-full items-center gap-0.5 rounded-full bg-slate-100 p-0.5 dark:bg-slate-800">
-        {(["month", "all"] as const).map((s) => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => setScope(s)}
-            className={cn(
-              "flex-1 rounded-full px-3 py-1.5 text-xs font-medium transition",
-              scope === s
-                ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-100"
-                : "text-slate-500 dark:text-slate-400"
-            )}
-          >
-            {s === "month" ? t("scope.month") : t("scope.all")}
-          </button>
-        ))}
-      </div>
+    <div className="flex min-w-0 flex-1 items-center rounded-2xl bg-surface p-1">
+      <button type="button" onClick={onPrevMonth} disabled={!!allLabel} aria-label={t("expenses.prevMonth")} className={arrow}>
+        <ChevronLeft className="h-5 w-5" />
+      </button>
+      {/* When away from the current month, the whole label is the way back. */}
+      <button
+        type="button"
+        onClick={onToday}
+        disabled={!!allLabel || isCurrentMonth}
+        className="flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center py-1 leading-tight"
+      >
+        <span className="max-w-full text-base font-bold" aria-live="polite">
+          {allLabel ?? (monthKey ? formatMonthYear(monthKey, language) : " ")}
+        </span>
+        {!allLabel && !isCurrentMonth && (
+          <span className="text-sm font-semibold text-brand underline underline-offset-2">{t("expenses.today")}</span>
+        )}
+      </button>
+      <button type="button" onClick={onNextMonth} disabled={!!allLabel} aria-label={t("expenses.nextMonth")} className={arrow}>
+        <ChevronRight className="h-5 w-5" />
+      </button>
+    </div>
+  );
+}
 
-      {scope === "month" && (
-        <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-2 py-2 dark:border-slate-800 dark:bg-slate-900">
-          <button
-            type="button"
-            onClick={onPrevMonth}
-            aria-label={t("expenses.prevMonth")}
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-300"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <div className="flex min-w-0 flex-col items-center">
-            <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              {monthKey ? formatMonthYear(monthKey, language) : " "}
-            </span>
-            {!isCurrentMonth && (
-              <button
-                type="button"
-                onClick={onToday}
-                className="text-xs font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400"
-              >
-                {t("expenses.today")}
-              </button>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onNextMonth}
-            aria-label={t("expenses.nextMonth")}
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-300"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
-      )}
+/** One row: the month switcher, plus a toggle for "everything from this month on". */
+export function MonthScopePicker({ children, ...props }: MonthScope & { children?: React.ReactNode }) {
+  const { t } = useLanguage();
+  const all = props.scope === "all";
+
+  return (
+    <div className="flex items-stretch gap-2">
+      <MonthSwitcher {...props} allLabel={all ? t("scope.fromNow") : undefined} />
+      <button
+        type="button"
+        onClick={() => props.setScope(all ? "month" : "all")}
+        aria-pressed={all}
+        className={cn(
+          "min-w-12 rounded-2xl px-3 text-sm font-semibold",
+          all ? "bg-brand text-on-brand" : "bg-surface text-muted"
+        )}
+      >
+        {t("scope.all")}
+      </button>
+      {children}
     </div>
   );
 }

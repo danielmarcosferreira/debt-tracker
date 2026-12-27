@@ -27,11 +27,7 @@ export function Field({
     // ever shrinking below their content's intrinsic width — on a 2-column
     // row that's what was forcing the whole sheet wider than the screen.
     <div className="flex min-w-0 flex-col gap-1.5">
-      <label
-        htmlFor={htmlFor}
-        title={label}
-        className="truncate text-sm font-medium text-slate-700 dark:text-slate-300"
-      >
+      <label htmlFor={htmlFor} className="text-sm font-semibold text-ink">
         {label}
       </label>
       {children}
@@ -42,7 +38,7 @@ export function Field({
 // text-base (16px), not smaller: iOS Safari auto-zooms the whole page on
 // focus for any input under 16px, which is the "width" glitch on mobile.
 const fieldClasses =
-  "block w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-500 dark:focus:ring-indigo-950";
+  "block h-12 w-full min-w-0 max-w-full rounded-xl border border-line bg-surface px-3.5 text-base text-ink placeholder:text-muted/70 outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/30 disabled:opacity-50";
 
 const DATE_LIKE_TYPES = new Set(["date", "time", "datetime-local", "month", "week"]);
 
@@ -109,7 +105,7 @@ export function CurrencyInput({
 
   return (
     <div className="relative">
-      <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500">
+      <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted">
         {symbol}
       </span>
       <input
@@ -120,7 +116,7 @@ export function CurrencyInput({
         value={display}
         onChange={handleChange}
         placeholder={placeholder ?? "0.00"}
-        className={cn(fieldClasses, "pl-9", className)}
+        className={cn(fieldClasses, "pl-11", className)}
       />
     </div>
   );
@@ -137,15 +133,14 @@ export function PasswordInput({
     <div className="relative">
       <input
         type={visible ? "text" : "password"}
-        className={cn(fieldClasses, "pr-11", className)}
+        className={cn(fieldClasses, "pr-12", className)}
         {...props}
       />
       <button
         type="button"
         onClick={() => setVisible((v) => !v)}
-        tabIndex={-1}
         aria-label={visible ? t("common.hidePassword") : t("common.showPassword")}
-        className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-300"
+        className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted"
       >
         {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
       </button>
@@ -168,7 +163,7 @@ export function Select({
 export function Label(props: LabelHTMLAttributes<HTMLLabelElement>) {
   return (
     <label
-      className="text-sm font-medium text-slate-700 dark:text-slate-300"
+      className="text-sm font-semibold text-ink"
       {...props}
     />
   );

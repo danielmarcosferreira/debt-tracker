@@ -42,22 +42,22 @@ export default function ForgotPasswordPage() {
       <div className="mb-8 mt-4 flex flex-col items-center gap-3">
         <AppLogo />
         <div className="text-center">
-          <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
+          <h1 className="font-display text-[1.75rem] font-bold leading-tight">
             {t("forgotPassword.title")}
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-muted">
             {t("forgotPassword.subtitle")}
           </p>
         </div>
       </div>
 
       {sent ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl bg-emerald-50 px-5 py-8 text-center dark:bg-emerald-950">
-          <CheckCircle2 className="h-8 w-8 text-emerald-500" />
-          <p className="text-sm font-medium text-emerald-800 dark:text-emerald-300">
+        <div className="flex flex-col items-center gap-3 rounded-2xl bg-paid-soft px-5 py-8 text-center">
+          <CheckCircle2 className="h-8 w-8 text-paid" />
+          <p className="text-sm font-medium text-ink">
             {t("forgotPassword.sentTitle")}
           </p>
-          <p className="text-sm text-emerald-700 dark:text-emerald-400">
+          <p className="text-sm text-paid">
             {t("forgotPassword.sentBody", { email })}
           </p>
         </div>
@@ -76,7 +76,7 @@ export default function ForgotPasswordPage() {
           </Field>
 
           {error && (
-            <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
+            <p className="rounded-lg bg-overdue-soft px-3 py-2 text-sm text-overdue">
               {error}
             </p>
           )}
@@ -89,7 +89,7 @@ export default function ForgotPasswordPage() {
 
       <Link
         href="/login"
-        className="mt-6 inline-flex items-center justify-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+        className="mt-6 inline-flex items-center justify-center gap-1.5 text-sm font-medium text-muted"
       >
         <ArrowLeft className="h-4 w-4" />
         {t("forgotPassword.back")}

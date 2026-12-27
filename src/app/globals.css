@@ -2,14 +2,100 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Palette comes from the app icon: navy ink, teal brand, sky and mint accents. */
 :root {
   color-scheme: light;
+  --canvas: #eef3f5;
+  --surface: #ffffff;
+  --sunken: #e2eaee;
+  --ink: #112a41;
+  --muted: #4a6073;
+  --line: #d5e0e6;
+  --brand: #0b6872;
+  --on-brand: #ffffff;
+  --brand-soft: #d8eef0;
+  --due: #855000;
+  --due-soft: #fcefd5;
+  --overdue: #b0241c;
+  --overdue-soft: #fbe5e3;
+  --paid: #0c6e49;
+  --paid-soft: #daf2e7;
+  /* The two headline balances on Home. */
+  --owe: #112a41;
+  --on-owe: #ffffff;
+  --owed: #0b6872;
+  --on-owed: #ffffff;
 }
 
 .dark {
   color-scheme: dark;
+  --canvas: #0a1826;
+  --surface: #122639;
+  --sunken: #1b344b;
+  --ink: #e9f1f6;
+  --muted: #a3b8c8;
+  --line: #27425a;
+  --brand: #6bcbe0;
+  --on-brand: #06222c;
+  --brand-soft: #14404f;
+  --due: #f4bd66;
+  --due-soft: #3b2d14;
+  --overdue: #ff958c;
+  --overdue-soft: #44201f;
+  --paid: #5ed8a0;
+  --paid-soft: #10392c;
+  --owe: #6bcbe0;
+  --on-owe: #06222c;
+  --owed: #14606b;
+  --on-owed: #ffffff;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-on-brand: var(--on-brand);
+  --color-brand-soft: var(--brand-soft);
+  --color-due: var(--due);
+  --color-due-soft: var(--due-soft);
+  --color-overdue: var(--overdue);
+  --color-overdue-soft: var(--overdue-soft);
+  --color-paid: var(--paid);
+  --color-paid-soft: var(--paid-soft);
+  --color-owe: var(--owe);
+  --color-on-owe: var(--on-owe);
+  --color-owed: var(--owed);
+  --color-on-owed: var(--on-owed);
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-figtree), ui-sans-serif, sans-serif;
+  --animate-rise: rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  @keyframes rise {
+    from {
+      transform: translateY(24px);
+      opacity: 0;
+    }
+  }
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

@@ -68,6 +68,8 @@ export interface Card {
   currency: CurrencyCode;
   /** Day of month (1-31) the statement/bill is due. */
   dueDay?: number;
+  /** How many days before the due date the invoice closes. Defaults to 5 (see billing.ts). */
+  closingDaysBefore?: number;
   /** "yyyy-MM" months whose invoice the owner has explicitly marked paid to the card issuer — independent of each expense's own `paid` flag, which tracks whether the person it's for has reimbursed the owner. */
   paidInvoiceCycles?: string[];
   createdAt: number;
@@ -80,6 +82,8 @@ export interface Person {
   color: string;
   /** Email of an invited person who can link their own account to see what they owe. */
   inviteEmail?: string | null;
+  /** No longer uses the owner's cards: left out of filters and the expense form, history kept. */
+  inactive?: boolean;
   /** Set once the invited person links their account. */
   linkedUserId?: string | null;
   createdAt: number;
@@ -107,8 +111,10 @@ export interface Expense {
   amount: number;
   currency: CurrencyCode;
   category: Category;
-  /** ISO date string, yyyy-MM-dd. */
+  /** Date of purchase, yyyy-MM-dd. */
   date: string;
+  /** "yyyy-MM" month the invoice carrying this expense is due. Missing on expenses saved before billing cycles existed — read it through `billingMonth()`. */
+  invoiceMonth?: string;
   paid: boolean;
   installment?: InstallmentInfo | null;
   createdAt: number;

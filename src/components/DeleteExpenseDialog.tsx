@@ -90,18 +90,18 @@ function DeleteExpenseForm({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-xl bg-slate-50 px-3.5 py-3 dark:bg-slate-800">
-        <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+      <div className="rounded-xl bg-sunken px-3.5 py-3">
+        <p className="text-sm font-medium">
           {expense.description}
           {installment && (
-            <span className="ml-1.5 text-xs font-normal text-slate-400 dark:text-slate-500">
+            <span className="ml-1.5 text-xs font-normal text-muted">
               {installment.index}/{installment.count}
             </span>
           )}
         </p>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          {formatDate(expense.date, language)} ·{" "}
-          {formatCurrency(expense.amount, expense.currency)}
+        <p className="text-xs text-muted">
+          {formatDate(expense.date, language)}
+          <span className="ml-3 font-semibold">{formatCurrency(expense.amount, expense.currency)}</span>
         </p>
       </div>
 
@@ -128,7 +128,7 @@ function DeleteExpenseForm({
           />
         </div>
       ) : (
-        <p className="text-sm text-slate-500 dark:text-slate-400">
+        <p className="text-sm text-muted">
           {t("deleteExpense.simpleConfirm")}
         </p>
       )}
@@ -171,21 +171,19 @@ function RadioOption({
   return (
     <label
       className={cn(
-        "flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3 transition",
-        checked
-          ? "border-indigo-400 bg-indigo-50 dark:border-indigo-500 dark:bg-indigo-950"
-          : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"
+        "flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3",
+        checked ? "border-brand bg-brand-soft" : "border-line"
       )}
     >
       <input
         type="radio"
         checked={checked}
         onChange={onSelect}
-        className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 focus:ring-indigo-500"
+        className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--brand)]"
       />
       <div className="min-w-0">
-        <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{title}</p>
-        <p className="text-xs text-slate-500 dark:text-slate-400">{hint}</p>
+        <p className="text-sm font-medium">{title}</p>
+        <p className="text-xs text-muted">{hint}</p>
       </div>
     </label>
   );

@@ -4,8 +4,8 @@
   "description": "Track credit card debt between you and the people you share cards with.",
   "start_url": "/",
   "display": "standalone",
-  "theme_color": "#4f46e5",
-  "background_color": "#f8fafc",
+  "theme_color": "#eef3f5",
+  "background_color": "#eef3f5",
   "icons": [
     {
       "src": "/favicon-96x96.png",
