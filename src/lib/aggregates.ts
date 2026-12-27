@@ -1,3 +1,5 @@
+import { dueDateForMonth } from "./billing";
+import { billingMonth } from "./utils";
 import type { Card, CurrencyCode, Expense } from "./types";
 
 export type CurrencyTotals = Partial<Record<CurrencyCode, number>>;
@@ -107,11 +109,11 @@ export function cardTotalsInScope(
     .sort((a, b) => b.total - a.total);
 }
 
-/** Groups expenses by their "yyyy-MM" month, newest first, each with its own summed total. */
+/** Groups expenses by their "yyyy-MM" invoice month, newest first, each with its own summed total. */
 export function groupByMonth(expenses: Expense[]) {
   const groups = new Map<string, Expense[]>();
   for (const e of expenses) {
-    const key = e.date.slice(0, 7);
+    const key = billingMonth(e);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key)!.push(e);
   }
@@ -195,7 +197,7 @@ export function upcomingDueDates(cards: Card[], expenses: Expense[], withinDays 
   for (const card of cards) {
     if (!card.dueDay) continue;
     const monthsWithActivity = new Set(
-      expenses.filter((e) => e.cardId === card.id).map((e) => e.date.slice(0, 7))
+      expenses.filter((e) => e.cardId === card.id).map((e) => billingMonth(e))
     );
     const unpaidMonths = Array.from(monthsWithActivity).filter(
       (m) => !card.paidInvoiceCycles?.includes(m)
@@ -212,10 +214,4 @@ export function upcomingDueDates(cards: Card[], expenses: Expense[], withinDays 
     }
   }
   return results.sort((a, b) => a.daysUntil - b.daysUntil);
-}
-
-function dueDateForMonth(monthKey: string, dayOfMonth: number): Date {
-  const [year, month] = monthKey.split("-").map(Number);
-  const clampedDay = Math.min(dayOfMonth, 28);
-  return new Date(year, month - 1, clampedDay);
 }

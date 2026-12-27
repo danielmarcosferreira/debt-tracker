@@ -14,9 +14,10 @@ import {
   getDocs,
   arrayUnion,
   arrayRemove,
+  deleteField,
 } from "firebase/firestore";
 import { db } from "./firebase";
-import { newId, shiftInstallmentDate } from "./utils";
+import { addMonthsToKey, newId, shiftInstallmentDate } from "./utils";
 import type { Card, Person, Expense, CurrencyCode, Category } from "./types";
 
 const cardsCol = collection(db, "cards");
@@ -52,7 +53,12 @@ export async function addCard(
 }
 
 export async function updateCard(id: string, data: Partial<Card>) {
-  await updateDoc(doc(db, "cards", id), data);
+  // `undefined` means the owner blanked an optional field; Firestore would
+  // silently ignore it and keep the old value, so delete it explicitly.
+  const patch = Object.fromEntries(
+    Object.entries(data).map(([key, value]) => [key, value === undefined ? deleteField() : value])
+  );
+  await updateDoc(doc(db, "cards", id), patch);
 }
 
 export async function deleteCard(id: string) {
@@ -187,6 +193,8 @@ export interface NewExpenseInput {
   currency: CurrencyCode;
   category: Category;
   date: string;
+  /** "yyyy-MM" invoice the (first) charge lands on; later installments follow one month apart. */
+  invoiceMonth: string;
   /** When > 1, splits the amount into this many monthly installments instead of one expense. */
   installmentCount?: number;
   /**
@@ -221,6 +229,7 @@ export async function addExpense(input: NewExpenseInput) {
       ...base,
       amount: input.amount,
       date: input.date,
+      invoiceMonth: input.invoiceMonth,
       installment: null,
     });
     return;
@@ -238,6 +247,7 @@ export async function addExpense(input: NewExpenseInput) {
       ...base,
       amount: perInstallment,
       date: iso,
+      invoiceMonth: addMonthsToKey(input.invoiceMonth, i - start),
       installment: { groupId, index: i, count },
     });
   }
@@ -262,6 +272,18 @@ export async function deleteExpenses(ids: string[]) {
   const batch = writeBatch(db);
   ids.forEach((id) => batch.delete(doc(db, "expenses", id)));
   await batch.commit();
+}
+
+/** Puts each expense on the given invoice — used to re-file older expenses once a card's closing date is known. */
+export async function setInvoiceMonths(moves: { id: string; invoiceMonth: string }[]) {
+  // Firestore caps a batch at 500 writes.
+  for (let i = 0; i < moves.length; i += 450) {
+    const batch = writeBatch(db);
+    moves
+      .slice(i, i + 450)
+      .forEach(({ id, invoiceMonth }) => batch.update(doc(db, "expenses", id), { invoiceMonth }));
+    await batch.commit();
+  }
 }
 
 export async function updateExpense(id: string, data: Partial<Omit<Expense, "id">>) {
@@ -293,23 +315,24 @@ export interface ExpenseSharedEdit {
 export async function updateExpenseWithScope(
   expenseId: string,
   date: string,
+  invoiceMonth: string,
   shared: ExpenseSharedEdit,
   futureIds: string[] = [],
-  dateShifts: { id: string; date: string }[] = []
+  dateShifts: { id: string; date: string; invoiceMonth: string }[] = []
 ) {
   const sharedData = { ...shared, linkedUserId: shared.linkedUserId ?? null };
 
   if (futureIds.length === 0 && dateShifts.length === 0) {
-    await updateExpense(expenseId, { ...sharedData, date });
+    await updateExpense(expenseId, { ...sharedData, date, invoiceMonth });
     return;
   }
 
   const updates = new Map<string, Partial<Omit<Expense, "id">>>();
-  dateShifts.forEach(({ id, date: shiftedDate }) => updates.set(id, { date: shiftedDate }));
+  dateShifts.forEach(({ id, ...shifted }) => updates.set(id, shifted));
   futureIds.forEach((id) => updates.set(id, { ...updates.get(id), ...sharedData }));
 
   const batch = writeBatch(db);
-  batch.update(doc(db, "expenses", expenseId), { ...sharedData, date });
+  batch.update(doc(db, "expenses", expenseId), { ...sharedData, date, invoiceMonth });
   updates.forEach((data, id) => batch.update(doc(db, "expenses", id), data));
   await batch.commit();
 }

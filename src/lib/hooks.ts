@@ -23,6 +23,8 @@ export interface MonthScope {
   onPrevMonth: () => void;
   onNextMonth: () => void;
   onToday: () => void;
+  /** Jumps straight to one month's invoice (e.g. where a new expense just landed). */
+  goToMonth: (monthKey: string) => void;
 }
 
 export interface MonthScopeInitial {
@@ -87,6 +89,10 @@ export function useMonthScope(initial?: MonthScopeInitial, storageKey?: string):
     onPrevMonth: () => shiftMonth(-1),
     onNextMonth: () => shiftMonth(1),
     onToday: () => setExplicitMonthKey(null),
+    goToMonth: (key) => {
+      setScope("month");
+      setExplicitMonthKey(key);
+    },
   };
 }
 

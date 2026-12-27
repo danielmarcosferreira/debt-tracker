@@ -6,6 +6,7 @@ import { Button } from "./ui/Button";
 import { useLanguage } from "@/lib/language-context";
 import { deletePerson } from "@/lib/data";
 import { initials } from "@/lib/utils";
+import { faceColor } from "./cycle";
 import type { Person } from "@/lib/types";
 
 interface DeletePersonDialogProps {
@@ -41,19 +42,19 @@ export function DeletePersonDialog({ person, onClose, onDeleted }: DeletePersonD
     >
       {person && (
         <div className="flex flex-col gap-4">
-          <div className="flex items-center gap-3 rounded-xl bg-slate-50 px-3.5 py-3 dark:bg-slate-800">
+          <div className="flex items-center gap-3 rounded-xl bg-sunken px-3.5 py-3">
             <div
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white"
-              style={{ backgroundColor: person.color }}
+              style={{ backgroundColor: faceColor(person.color) }}
             >
               {initials(person.name)}
             </div>
-            <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+            <p className="truncate text-sm font-medium">
               {person.name}
             </p>
           </div>
 
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className="text-sm text-muted">
             {t("peopleDetail.deleteBody")}
           </p>
 

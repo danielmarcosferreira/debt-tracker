@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 import { Moon, Sun } from "lucide-react";
+import { useLanguage } from "@/lib/language-context";
 
 function noopSubscribe() {
   return () => {};
@@ -19,17 +20,19 @@ function useMounted() {
 
 export function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
+  const { t } = useLanguage();
   const mounted = useMounted();
 
-  if (!mounted) return <div className="h-9 w-9" />;
+  if (!mounted) return <div className="h-11 w-11" />;
 
   const isDark = resolvedTheme === "dark";
 
   return (
     <button
       onClick={() => setTheme(isDark ? "light" : "dark")}
-      title="Toggle theme"
-      className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition hover:bg-slate-200 hover:text-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+      type="button"
+      aria-label={t("common.toggleTheme")}
+      className="flex h-11 w-11 items-center justify-center rounded-full bg-surface text-muted"
     >
       {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
     </button>

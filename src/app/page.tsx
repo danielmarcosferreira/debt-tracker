@@ -17,9 +17,9 @@ export default function Home() {
   }, [user, loading, router]);
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-50 dark:bg-slate-950">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-3">
       <AppLogo />
-      <p className="text-sm text-slate-400 dark:text-slate-500">{t("common.loading")}</p>
+      <p className="text-sm text-muted">{t("common.loading")}</p>
     </div>
   );
 }

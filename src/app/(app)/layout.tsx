@@ -7,6 +7,7 @@ import { useLanguage } from "@/lib/language-context";
 import { usePeople, reconcileLinkedExpenses } from "@/lib/data";
 import { BottomNav } from "@/components/BottomNav";
 import { AppLogo } from "@/components/AppLogo";
+import { AddExpenseProvider } from "@/components/AddExpense";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -37,19 +38,19 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   if (loading || !user) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-50 dark:bg-slate-950">
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3">
         <AppLogo />
-        <p className="text-sm text-slate-400 dark:text-slate-500">{t("common.loading")}</p>
+        <p role="status" className="text-sm text-muted">{t("common.loading")}</p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
-      <div className="mx-auto min-h-screen max-w-lg bg-slate-50 pb-24 dark:bg-slate-950">
+    <AddExpenseProvider>
+      <div className="mx-auto min-h-screen w-full max-w-lg pb-[calc(env(safe-area-inset-bottom)+10rem)]">
         {children}
       </div>
       <BottomNav />
-    </div>
+    </AddExpenseProvider>
   );
 }

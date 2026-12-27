@@ -1,19 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { ThemeProvider } from "next-themes";
 import { AuthProvider } from "@/lib/auth-context";
 import { LanguageProvider } from "@/lib/language-context";
+import { ThemeColor } from "@/components/ThemeColor";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+const figtree = localFont({ src: "./fonts/figtree.woff2", variable: "--font-figtree", weight: "300 900" });
+const bricolage = localFont({ src: "./fonts/bricolage.woff2", variable: "--font-bricolage", weight: "200 800" });
 
 export const metadata: Metadata = {
   title: "DebtTracker",
@@ -26,9 +20,11 @@ export const viewport: Viewport = {
   // here — omitting it left mobile browsers rendering at desktop width.
   width: "device-width",
   initialScale: 1,
+  // Needed for env(safe-area-inset-*) to be non-zero on iPhones.
+  viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f8fafc" },
-    { media: "(prefers-color-scheme: dark)", color: "#020617" },
+    { media: "(prefers-color-scheme: light)", color: "#eef3f5" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a1826" },
   ],
 };
 
@@ -37,13 +33,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${figtree.variable} ${bricolage.variable} h-full antialiased`}
     >
       {/* overflow-x-hidden: app-wide guard so no element — native form
           controls on mobile in particular — can ever force the page to
           scroll/shift horizontally. */}
-      <body className="min-h-full flex flex-col overflow-x-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <body className="flex min-h-full flex-col overflow-x-hidden bg-canvas font-sans text-ink">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+          <ThemeColor />
           <AuthProvider>
             <LanguageProvider>{children}</LanguageProvider>
           </AuthProvider>

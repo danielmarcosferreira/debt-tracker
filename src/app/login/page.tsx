@@ -43,10 +43,10 @@ export default function LoginPage() {
       <div className="mb-8 mt-4 flex flex-col items-center gap-3">
         <AppLogo />
         <div className="text-center">
-          <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
+          <h1 className="font-display text-[1.75rem] font-bold leading-tight">
             {t("login.title")}
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-muted">
             {t("login.subtitle")}
           </p>
         </div>
@@ -76,7 +76,7 @@ export default function LoginPage() {
         </Field>
 
         {error && (
-          <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
+          <p className="rounded-lg bg-overdue-soft px-3 py-2 text-sm text-overdue">
             {error}
           </p>
         )}
@@ -84,7 +84,7 @@ export default function LoginPage() {
         <div className="flex justify-end">
           <Link
             href="/forgot-password"
-            className="text-sm font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400"
+            className="inline-flex min-h-11 items-center text-sm font-semibold text-brand"
           >
             {t("login.forgotPassword")}
           </Link>
@@ -95,11 +95,11 @@ export default function LoginPage() {
         </Button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-slate-500 dark:text-slate-400">
+      <p className="mt-6 text-center text-sm text-muted">
         {t("login.noAccount")}{" "}
         <Link
           href="/signup"
-          className="font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400"
+          className="font-medium text-brand"
         >
           {t("login.signUp")}
         </Link>

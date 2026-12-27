@@ -6,7 +6,7 @@ import { Button } from "./ui/Button";
 import { useLanguage } from "@/lib/language-context";
 import { deleteCard } from "@/lib/data";
 import type { Card } from "@/lib/types";
-import { CreditCard } from "lucide-react";
+import { CardThumb } from "./CardFace";
 
 interface DeleteCardDialogProps {
   /** The card to delete, or null when the dialog should be closed. */
@@ -41,26 +41,21 @@ export function DeleteCardDialog({ card, onClose, onDeleted }: DeleteCardDialogP
     >
       {card && (
         <div className="flex flex-col gap-4">
-          <div className="flex items-center gap-3 rounded-xl bg-slate-50 px-3.5 py-3 dark:bg-slate-800">
-            <div
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
-              style={{ backgroundColor: card.color }}
-            >
-              <CreditCard className="h-5 w-5" />
-            </div>
+          <div className="flex items-center gap-3 rounded-xl bg-sunken px-3.5 py-3">
+            <CardThumb color={card.color} />
             <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+              <p className="truncate text-sm font-medium">
                 {card.name}
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-muted">
                 {[card.bank, card.last4 && `•••• ${card.last4}`]
                   .filter(Boolean)
-                  .join(" · ") || t("cards.creditCardFallback")}
+                  .join(" ") || t("cards.creditCardFallback")}
               </p>
             </div>
           </div>
 
-          <p className="text-sm text-slate-500 dark:text-slate-400">{t("cards.deleteBody")}</p>
+          <p className="text-sm text-muted">{t("cards.deleteBody")}</p>
 
           <div className="flex gap-2">
             <Button

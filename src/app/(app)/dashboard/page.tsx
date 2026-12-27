@@ -1,255 +1,240 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { TopBar } from "@/components/TopBar";
-import { DueBanner } from "@/components/DueBanner";
 import { MonthScopePicker } from "@/components/MonthScopePicker";
+import { CardFace, CardThumb } from "@/components/CardFace";
+import { ExpenseRow, listSurface } from "@/components/ExpenseRow";
+import { EditExpenseDialog } from "@/components/EditExpenseDialog";
+import { Totals } from "@/components/Money";
+import { useAddExpense } from "@/components/AddExpense";
+import { dueLabel, invoiceTotal, monthName, shortDate } from "@/components/cycle";
 import { useAuth } from "@/lib/auth-context";
 import { useLanguage } from "@/lib/language-context";
-import { useMonthScope, useTodayMonthKey, useDailyDismiss } from "@/lib/hooks";
+import { useMonthScope, useTodayMonthKey } from "@/lib/hooks";
 import { useCards, usePeople, useExpenses, useMyDebts } from "@/lib/data";
-import {
-  cardBalance,
-  myUnpaidTotals,
-  owedToMeTotals,
-  upcomingDueDates,
-  debtsByOwner,
-  type CurrencyTotals,
-} from "@/lib/aggregates";
-import { expensesInScope, formatCurrency, formatDate } from "@/lib/utils";
-import { CreditCard, ArrowRight, Receipt, HandCoins } from "lucide-react";
-import type { CurrencyCode } from "@/lib/types";
-
-function TotalsLine({ totals, fallback }: { totals: CurrencyTotals; fallback: CurrencyCode }) {
-  const entries = Object.entries(totals) as [CurrencyCode, number][];
-  if (entries.length === 0) return <>{formatCurrency(0, fallback)}</>;
-  return <>{entries.map(([code, amt]) => formatCurrency(amt, code)).join(" + ")}</>;
-}
+import { myUnpaidTotals, owedToMeTotals, upcomingDueDates, debtsByOwner, type CurrencyTotals } from "@/lib/aggregates";
+import { cn, currencyList, expensesInScope, formatCurrency } from "@/lib/utils";
+import { ChevronRight, CheckCircle2, CreditCard, Receipt } from "lucide-react";
+import type { CurrencyCode, Expense } from "@/lib/types";
 
 export default function DashboardPage() {
   const { user, profile } = useAuth();
   const { t, tc, language } = useLanguage();
-  const { cards } = useCards(user?.uid);
+  const { cards, loading: cardsLoading } = useCards(user?.uid);
   const { people } = usePeople(user?.uid);
   const { expenses } = useExpenses(user?.uid);
   const { expenses: myDebtExpenses } = useMyDebts(user?.uid);
   const monthScope = useMonthScope(undefined, "monthScope:dashboard");
   const { scope, monthKey } = monthScope;
   const todayMonthKey = useTodayMonthKey();
-  const dueBanner = useDailyDismiss("dueBanner:dismissedDate");
+  const { openAddExpense } = useAddExpense();
+  const [editing, setEditing] = useState<Expense | null>(null);
 
-  // Debt totals respect the month/all-time picker — "all" means "today
-  // onward," not the full history — while card balances and recent
-  // activity below always reflect the current, unscoped state.
+  // Debt totals respect the month/all picker ("all" means today onward);
+  // invoices to pay, cards and recent activity always show the current state.
   const scopedExpenses = expensesInScope(expenses, scope, monthKey, todayMonthKey);
   const scopedMyDebtExpenses = expensesInScope(myDebtExpenses, scope, monthKey, todayMonthKey);
-
-  const myDebt = myUnpaidTotals(scopedExpenses);
-  const owedToMe = owedToMeTotals(scopedExpenses);
-  const due = upcomingDueDates(cards, expenses);
+  const [next, ...later] = upcomingDueDates(cards, expenses, Number.POSITIVE_INFINITY);
   const owedGroups = debtsByOwner(scopedMyDebtExpenses).filter((g) => g.unpaidTotal > 0);
   const owedElsewhereTotal = owedGroups.reduce((sum, g) => sum + g.unpaidTotal, 0);
   const firstName = profile?.name?.split(" ")[0] ?? user?.displayName?.split(" ")[0];
 
-  // `expenses` is sorted by transaction date, not by when it was entered —
-  // future-dated installments would otherwise bury genuinely new entries.
+  // Sorted by when it was entered, so future installments don't bury new entries.
   const recent = [...expenses].sort((a, b) => b.createdAt - a.createdAt).slice(0, 5);
   const currency = profile?.defaultCurrency ?? "USD";
+  const monthQuery = scope === "all" ? "scope=all" : monthKey ? `month=${monthKey}` : "";
+  const query = monthQuery ? `?${monthQuery}` : "";
 
-  // Carries the dashboard's own month/all-time picker over to the linked page.
-  const monthQuery =
-    monthScope.scope === "all"
-      ? "scope=all"
-      : monthScope.monthKey
-        ? `month=${monthScope.monthKey}`
-        : "";
+  const debtors = new Set(scopedExpenses.filter((e) => !e.forSelf && !e.paid).map((e) => e.personId));
+
+  const balances = [
+    {
+      href: `/i-owe${query}`,
+      title: t("nav.iOwe"),
+      hint: t("dashboard.notPaid"),
+      totals: myUnpaidTotals(scopedExpenses),
+      tone: "bg-owe text-on-owe",
+    },
+    {
+      href: `/expenses${query}`,
+      title: t("dashboard.othersOwe"),
+      hint: tc("dashboard.byPeople", debtors.size),
+      totals: owedToMeTotals(scopedExpenses),
+      tone: "bg-owed text-on-owed",
+    },
+  ];
 
   return (
     <>
-      <TopBar
-        title={firstName ? t("dashboard.greeting", { name: firstName }) : t("dashboard.title")}
-        subtitle={t("dashboard.subtitle")}
-      />
+      <TopBar title={firstName ? t("dashboard.greeting", { name: firstName }) : t("dashboard.title")} />
 
-      {!dueBanner.dismissed && <DueBanner due={due} onClose={dueBanner.dismiss} />}
-
-      <main className="px-2 pt-5">
-        <MonthScopePicker {...monthScope} />
-
-        {/* Summary cards */}
-        <div className="grid grid-cols-2 gap-3">
-          <Link
-            href={`/i-owe${monthQuery ? `?${monthQuery}` : ""}`}
-            className="rounded-2xl bg-slate-900 p-4 text-white transition active:scale-[0.98] dark:bg-slate-800"
-          >
-            <p className="text-xs font-medium text-slate-300">{t("dashboard.iOwe")}</p>
-            <p className="mt-1.5 text-2xl font-semibold tabular-nums">
-              <TotalsLine totals={myDebt} fallback={currency} />
-            </p>
-            <p className="mt-1 text-xs text-slate-400">{t("dashboard.acrossCards")}</p>
-          </Link>
-          <Link
-            href={`/expenses${monthQuery ? `?${monthQuery}` : ""}`}
-            className="rounded-2xl bg-emerald-600 p-4 text-white transition active:scale-[0.98]"
-          >
-            <p className="text-xs font-medium text-emerald-100">{t("dashboard.owedToMe")}</p>
-            <p className="mt-1.5 text-2xl font-semibold tabular-nums">
-              <TotalsLine totals={owedToMe} fallback={currency} />
-            </p>
-            <p className="mt-1 text-xs text-emerald-100">
-              {tc("dashboard.byPeople", people.length)}
-            </p>
-          </Link>
-        </div>
-
-        {owedElsewhereTotal > 0 && (
-          <Link
-            href="/owed-elsewhere"
-            className="mt-3 flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 dark:border-amber-900 dark:bg-amber-950"
-          >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white">
-              <HandCoins className="h-4 w-4" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-amber-900 dark:text-amber-200">
-                {t("dashboard.oweElsewhere", {
-                  amount: formatCurrency(owedElsewhereTotal, currency),
-                })}
-              </p>
-              <p className="text-xs text-amber-700 dark:text-amber-400">
-                {tc("dashboard.toPeopleLinked", owedGroups.length)}
-              </p>
-            </div>
-            <ArrowRight className="h-4 w-4 shrink-0 text-amber-500" />
-          </Link>
-        )}
-
-        {/* Cards summary */}
-        <section className="mt-6">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              {t("dashboard.yourCards")}
-            </h2>
-            <Link
-              href="/cards"
-              className="flex items-center gap-1 text-xs font-medium text-indigo-600 dark:text-indigo-400"
-            >
-              {t("dashboard.viewAll")} <ArrowRight className="h-3 w-3" />
-            </Link>
+      <main className="flex flex-col gap-6 px-4 pt-4">
+        <section className="flex flex-col gap-3">
+          <MonthScopePicker {...monthScope} />
+          <div className="grid grid-cols-2 gap-3">
+            {balances.map((b) => (
+              <Link
+                key={b.href}
+                href={b.href}
+                className={cn("@container flex min-h-40 flex-col rounded-2xl p-3.5 active:scale-[0.98]", b.tone)}
+              >
+                <span className="flex items-center justify-between gap-2 text-base font-bold">
+                  {b.title}
+                  <ChevronRight className="h-5 w-5 shrink-0" aria-hidden="true" />
+                </span>
+                <span className={cn("my-auto py-3 font-display font-bold leading-tight", amountSize(b.totals))}>
+                  <Totals totals={b.totals} fallback={currency} />
+                </span>
+                <span className="text-sm">{b.hint}</span>
+              </Link>
+            ))}
           </div>
-
-          {cards.length === 0 ? (
-            <EmptyLink href="/cards" icon={CreditCard} text={t("dashboard.addFirstCard")} />
-          ) : (
-            <div className="flex flex-col gap-2.5">
-              {cards.slice(0, 3).map((card) => {
-                const balance = cardBalance(card.id, expenses);
-                const pct = card.limit
-                  ? Math.min(100, Math.round((balance / card.limit) * 100))
-                  : null;
-                return (
-                  <Link
-                    href="/cards"
-                    key={card.id}
-                    className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900"
-                  >
-                    <div
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
-                      style={{ backgroundColor: card.color }}
-                    >
-                      <CreditCard className="h-5 w-5" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
-                        {card.name}
-                      </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {card.last4 ? `•••• ${card.last4}` : card.bank || t("cards.cardFallback")}
-                      </p>
-                      {pct !== null && (
-                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                          <div
-                            className="h-full rounded-full bg-indigo-500"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      )}
-                    </div>
-                    <p className="shrink-0 text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                      {formatCurrency(balance, card.currency)}
-                    </p>
-                  </Link>
-                );
-              })}
-            </div>
+          {owedElsewhereTotal > 0 && (
+            <Link href="/owed-elsewhere" className="flex min-h-16 items-center gap-3 rounded-2xl bg-due-soft px-4 py-3">
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">
+                  {t("dashboard.oweElsewhere", { amount: currencyList(scopedMyDebtExpenses.filter((e) => !e.paid)) })}
+                </span>
+                <span className="block text-sm text-muted">{tc("dashboard.toPeopleLinked", owedGroups.length)}</span>
+              </span>
+              <ChevronRight className="h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
+            </Link>
           )}
         </section>
 
-        {/* Recent activity */}
-        <section className="mt-6">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              {t("dashboard.recentActivity")}
-            </h2>
-            <Link
-              href="/expenses"
-              className="flex items-center gap-1 text-xs font-medium text-indigo-600 dark:text-indigo-400"
-            >
-              {t("dashboard.viewAll")} <ArrowRight className="h-3 w-3" />
-            </Link>
-          </div>
-
-          {recent.length === 0 ? (
-            <EmptyLink href="/expenses" icon={Receipt} text={t("dashboard.logFirstExpense")} />
-          ) : (
-            <div className="flex flex-col gap-2.5">
-              {recent.map((e) => (
-                <div
-                  key={e.id}
-                  className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
-                      {e.description}
-                    </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {formatDate(e.date, language)} · {e.cardName}
-                    </p>
-                  </div>
-                  <p
-                    className={`shrink-0 text-sm font-semibold tabular-nums ${e.paid
-                        ? "text-slate-400 dark:text-slate-500"
-                        : "text-slate-900 dark:text-slate-100"
-                      }`}
-                  >
-                    {formatCurrency(e.amount, e.currency)}
-                  </p>
+        {next ? (
+          <section aria-labelledby="pay-next">
+            <h2 id="pay-next" className="mb-2 font-display text-lg font-bold">{t("pay.next")}</h2>
+            <div className={listSurface}>
+              <Link href={`/cards/detail?id=${next.card.id}&month=${next.monthKey}`} className="block p-4">
+                <div className="flex items-center gap-3">
+                  <CardThumb color={next.card.color} />
+                  <p className="min-w-0 flex-1 truncate font-semibold">{next.card.name}</p>
+                  <ChevronRight className="h-5 w-5 text-muted" aria-hidden="true" />
                 </div>
+                <p className="mt-3 font-display text-3xl font-bold leading-none">
+                  {formatCurrency(invoiceTotal(next.card.id, next.monthKey, expenses), next.card.currency)}
+                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span
+                    className={cn(
+                      "rounded-lg px-2.5 py-1 text-sm font-bold",
+                      next.overdue ? "bg-overdue-soft text-overdue" : "bg-due-soft text-due"
+                    )}
+                  >
+                    {dueLabel(next.daysUntil, t)}
+                  </span>
+                  <span className="text-sm text-muted">{t("invoice.due", { date: shortDate(next.dueDate, language) })}</span>
+                </div>
+              </Link>
+              {later.map((d) => (
+                <Link
+                  key={d.card.id}
+                  href={`/cards/detail?id=${d.card.id}&month=${d.monthKey}`}
+                  className="flex min-h-16 items-center gap-3 px-4 py-2.5"
+                >
+                  <CardThumb color={d.card.color} className="h-6 w-9" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{d.card.name}</span>
+                    <span className={cn("block text-sm", d.overdue ? "font-semibold text-overdue" : "text-muted")}>
+                      {d.daysUntil <= 5 ? dueLabel(d.daysUntil, t) : t("invoice.due", { date: shortDate(d.dueDate, language) })}
+                    </span>
+                  </span>
+                  <span className="shrink-0 font-display font-bold">
+                    {formatCurrency(invoiceTotal(d.card.id, d.monthKey, expenses), d.card.currency)}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        ) : (
+          cards.length > 0 && (
+            <div className="flex items-center gap-3 rounded-2xl bg-paid-soft p-4">
+              <CheckCircle2 className="h-7 w-7 shrink-0 text-paid" aria-hidden="true" />
+              <div>
+                <p className="font-bold">{t("pay.none")}</p>
+                <p className="text-sm text-muted">{t("pay.noneDesc")}</p>
+              </div>
+            </div>
+          )
+        )}
+
+        {!cardsLoading && cards.length === 0 && (
+          <Link href="/cards" className="flex min-h-20 items-center gap-3 rounded-2xl bg-brand p-4 font-semibold text-on-brand">
+            <CreditCard className="h-6 w-6" aria-hidden="true" />
+            <span className="flex-1">{t("dashboard.addFirstCard")}</span>
+            <ChevronRight className="h-5 w-5" aria-hidden="true" />
+          </Link>
+        )}
+
+        {cards.length > 0 && (
+          <section>
+            <SectionHead title={t("dashboard.yourCards")} href="/cards" />
+            <div className="-mx-4 flex snap-x snap-mandatory scroll-px-4 items-start gap-3 overflow-x-auto px-4 pb-3">
+              {cards.map((card) => (
+                <CardFace
+                  key={card.id}
+                  card={card}
+                  expenses={expenses}
+                  href={`/cards/detail?id=${card.id}`}
+                  className={cn("shrink-0 snap-start", cards.length === 1 ? "w-full" : "w-[82%]")}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section>
+          <SectionHead title={t("dashboard.recentActivity")} href="/expenses" />
+          {recent.length === 0 ? (
+            <button
+              type="button"
+              onClick={openAddExpense}
+              className="flex min-h-20 w-full items-center justify-center gap-2 rounded-2xl bg-surface px-4 font-semibold text-brand"
+            >
+              <Receipt className="h-5 w-5" aria-hidden="true" />
+              {t("dashboard.logFirstExpense")}
+            </button>
+          ) : (
+            <div className={listSurface}>
+              {recent.map((e) => (
+                <ExpenseRow key={e.id} expense={e} meta={`${e.cardName}, ${monthName(e.invoiceMonth ?? e.date.slice(0, 7), language)}`} onEdit={setEditing} />
               ))}
             </div>
           )}
         </section>
       </main>
+
+      <EditExpenseDialog
+        expense={editing}
+        allExpenses={expenses}
+        cards={cards}
+        people={people}
+        onClose={() => setEditing(null)}
+      />
     </>
   );
 }
 
-function EmptyLink({
-  href,
-  icon: Icon,
-  text,
-}: {
-  href: string;
-  icon: typeof CreditCard;
-  text: string;
-}) {
+/** Largest size at which the longest amount still fits half the screen on one line. */
+function amountSize(totals: CurrencyTotals) {
+  const entries = Object.entries(totals) as [CurrencyCode, number][];
+  const longest = Math.max(0, ...entries.map(([code, amount]) => formatCurrency(amount, code).length));
+  if (longest <= 9) return "text-[clamp(1.375rem,20cqw,2.25rem)]";
+  if (longest <= 11) return "text-[clamp(1.25rem,16cqw,1.875rem)]";
+  return "text-[clamp(1rem,13cqw,1.5rem)]";
+}
+
+function SectionHead({ title, href }: { title: string; href: string }) {
+  const { t } = useLanguage();
   return (
-    <Link
-      href={href}
-      className="flex items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-200 px-4 py-6 text-sm font-medium text-slate-500 hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-700 dark:text-slate-400 dark:hover:border-indigo-700 dark:hover:text-indigo-400"
-    >
-      <Icon className="h-4 w-4" />
-      {text}
-    </Link>
+    <div className="mb-1 flex items-center justify-between">
+      <h2 className="font-display text-lg font-bold">{title}</h2>
+      <Link href={href} className="flex min-h-11 items-center px-1 text-sm font-semibold text-brand">
+        {t("dashboard.viewAll")}
+      </Link>
+    </div>
   );
 }

@@ -1,14 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { Sheet } from "./ui/Sheet";
+import { Sheet, SheetFooter } from "./ui/Sheet";
+import { DeleteExpenseDialog } from "./DeleteExpenseDialog";
+import { AmountField, CardChoice, CategoryChoice, PersonChoice } from "./ExpenseFields";
+import { Trash2 } from "lucide-react";
 import { Button } from "./ui/Button";
-import { CurrencyInput, Field, Input, Select } from "./ui/Input";
+import { Field, Input } from "./ui/Input";
 import { useLanguage } from "@/lib/language-context";
-import { cn, shiftInstallmentDate } from "@/lib/utils";
+import { invoiceMonthFor } from "@/lib/billing";
+import { InvoicePicker } from "./InvoicePicker";
+import { addMonthsToKey, billingMonth, cn, monthDiff, shiftInstallmentDate } from "@/lib/utils";
 import { updateExpenseWithScope } from "@/lib/data";
-import { categoryLabel } from "@/lib/i18n";
-import { CATEGORIES } from "@/lib/types";
 import type { Card, Category, Expense, Person } from "@/lib/types";
 
 interface EditExpenseDialogProps {
@@ -32,8 +35,10 @@ export function EditExpenseDialog({
   // Lifted here (rather than left inside EditExpenseForm) so the Sheet can
   // block closing while a save is in flight.
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState<Expense | null>(null);
 
   return (
+    <>
     <Sheet
       open={!!expense}
       onClose={onClose}
@@ -50,9 +55,15 @@ export function EditExpenseDialog({
           onClose={onClose}
           saving={saving}
           setSaving={setSaving}
+          onDelete={() => {
+            setDeleting(expense);
+            onClose();
+          }}
         />
       )}
     </Sheet>
+    <DeleteExpenseDialog expense={deleting} allExpenses={allExpenses} onClose={() => setDeleting(null)} />
+    </>
   );
 }
 
@@ -64,7 +75,9 @@ function EditExpenseForm({
   onClose,
   saving,
   setSaving,
+  onDelete,
 }: {
+  onDelete: () => void;
   expense: Expense;
   allExpenses: Expense[];
   cards: Card[];
@@ -73,7 +86,7 @@ function EditExpenseForm({
   saving: boolean;
   setSaving: (saving: boolean) => void;
 }) {
-  const { t, language } = useLanguage();
+  const { t } = useLanguage();
   const [description, setDescription] = useState(expense.description);
   const [amount, setAmount] = useState(expense.amount.toString());
   const [date, setDate] = useState(expense.date);
@@ -83,6 +96,14 @@ function EditExpenseForm({
   const [mode, setMode] = useState<"only" | "future">("only");
 
   const selectedCard = cards.find((c) => c.id === cardId);
+  // Untouched date and card keep the invoice it's already on; changing either
+  // re-derives it, unless the user picks an invoice by hand.
+  const [pickedInvoice, setPickedInvoice] = useState<string | null>(null);
+  const autoInvoice =
+    date === expense.date && cardId === expense.cardId
+      ? billingMonth(expense)
+      : invoiceMonthFor(date, selectedCard);
+  const invoiceMonth = pickedInvoice ?? autoInvoice;
   const installment = expense.installment ?? null;
   const future = installment
     ? allExpenses.filter(
@@ -107,6 +128,9 @@ function EditExpenseForm({
     setSaving(true);
     try {
       const person = people.find((p) => p.id === personId);
+      const invoiceDelta = monthDiff(billingMonth(expense), invoiceMonth);
+      // A new date reschedules the whole plan; a new invoice alone only moves
+      // later installments, and only when they're part of this edit.
       const dateShifts =
         otherInstallments.length > 0 && date !== expense.date
           ? (() => {
@@ -119,12 +143,20 @@ function EditExpenseForm({
               return otherInstallments.map((other) => ({
                 id: other.id,
                 date: shiftInstallmentDate(other.date, deltaMonths, day),
+                invoiceMonth: addMonthsToKey(billingMonth(other), invoiceDelta),
               }));
             })()
-          : [];
+          : invoiceDelta !== 0 && mode === "future"
+            ? future.map((other) => ({
+                id: other.id,
+                date: other.date,
+                invoiceMonth: addMonthsToKey(billingMonth(other), invoiceDelta),
+              }))
+            : [];
       await updateExpenseWithScope(
         expense.id,
         date,
+        invoiceMonth,
         {
           description: description.trim(),
           amount: Number(amount),
@@ -147,6 +179,13 @@ function EditExpenseForm({
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
+      <AmountField
+        id="editAmount"
+        label={t("expenseForm.amount")}
+        value={amount}
+        onChange={setAmount}
+        currency={selectedCard?.currency ?? expense.currency}
+      />
       <Field label={t("expenseForm.description")} htmlFor="editDescription">
         <Input
           id="editDescription"
@@ -155,63 +194,32 @@ function EditExpenseForm({
           onChange={(e) => setDescription(e.target.value)}
         />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label={t("expenseForm.amount")} htmlFor="editAmount">
-          <CurrencyInput
-            id="editAmount"
-            required
-            value={amount}
-            onChange={setAmount}
-            currency={selectedCard?.currency ?? expense.currency}
-          />
-        </Field>
-        <Field label={t("expenseForm.date")} htmlFor="editDate">
-          <Input
-            id="editDate"
-            type="date"
-            required
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-          />
-        </Field>
-      </div>
-      {otherInstallments.length > 0 && (
-        <p className="-mt-2 text-xs text-slate-400 dark:text-slate-500">
-          {t("editExpense.dateShiftHint")}
-        </p>
+      <CardChoice
+        cards={cards}
+        value={cardId}
+        onChange={(id) => {
+          setCardId(id);
+          setPickedInvoice(null);
+        }}
+      />
+      <Field label={t("expenseForm.date")} htmlFor="editDate">
+        <Input
+          id="editDate"
+          type="date"
+          required
+          value={date}
+          onChange={(e) => {
+            setDate(e.target.value);
+            setPickedInvoice(null);
+          }}
+        />
+      </Field>
+      {otherInstallments.length > 0 && <p className="-mt-2 text-sm text-muted">{t("editExpense.dateShiftHint")}</p>}
+      {selectedCard && date && (
+        <InvoicePicker card={selectedCard} value={invoiceMonth} suggested={autoInvoice} onChange={setPickedInvoice} />
       )}
-      <Field label={t("expenseForm.card")} htmlFor="editCard">
-        <Select id="editCard" required value={cardId} onChange={(e) => setCardId(e.target.value)}>
-          {cards.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name} ({c.currency})
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field label={t("expenseForm.whoFor")} htmlFor="editPerson">
-        <Select id="editPerson" value={personId} onChange={(e) => setPersonId(e.target.value)}>
-          <option value="">{t("expenseForm.meOwn")}</option>
-          {people.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field label={t("expenseForm.category")} htmlFor="editCategory">
-        <Select
-          id="editCategory"
-          value={category}
-          onChange={(e) => setCategory(e.target.value as Category)}
-        >
-          {CATEGORIES.map((c) => (
-            <option key={c} value={c}>
-              {categoryLabel(language, c)}
-            </option>
-          ))}
-        </Select>
-      </Field>
+      <PersonChoice people={people} value={personId} onChange={setPersonId} keepId={expense.personId} />
+      <CategoryChoice value={category} onChange={setCategory} />
 
       {hasFuture && installment && (
         <div className="flex flex-col gap-2">
@@ -237,9 +245,14 @@ function EditExpenseForm({
         </div>
       )}
 
-      <Button type="submit" loading={saving} className="mt-2 w-full">
-        {t("editExpense.save")}
-      </Button>
+      <SheetFooter>
+        <Button type="button" variant="danger" onClick={onDelete} disabled={saving} aria-label={t("form.delete")} className="shrink-0">
+          <Trash2 className="h-5 w-5" />
+        </Button>
+        <Button type="submit" loading={saving} className="flex-1">
+          {t("editExpense.save")}
+        </Button>
+      </SheetFooter>
     </form>
   );
 }
@@ -258,21 +271,19 @@ function RadioOption({
   return (
     <label
       className={cn(
-        "flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3 transition",
-        checked
-          ? "border-indigo-400 bg-indigo-50 dark:border-indigo-500 dark:bg-indigo-950"
-          : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"
+        "flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3",
+        checked ? "border-brand bg-brand-soft" : "border-line"
       )}
     >
       <input
         type="radio"
         checked={checked}
         onChange={onSelect}
-        className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 focus:ring-indigo-500"
+        className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--brand)]"
       />
       <div className="min-w-0">
-        <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{title}</p>
-        <p className="text-xs text-slate-500 dark:text-slate-400">{hint}</p>
+        <p className="text-sm font-medium">{title}</p>
+        <p className="text-xs text-muted">{hint}</p>
       </div>
     </label>
   );

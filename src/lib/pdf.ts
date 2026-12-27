@@ -7,12 +7,12 @@ import type { Card, CurrencyCode, Expense, LanguageCode, Person } from "./types"
 
 type Rgb = [number, number, number];
 
-const INDIGO: Rgb = [79, 70, 229];
-const INDIGO_DARK: Rgb = [67, 56, 202];
-const SLATE_900: Rgb = [15, 23, 42];
-const SLATE_500: Rgb = [100, 116, 139];
-const SLATE_300: Rgb = [203, 213, 225];
-const SLATE_100: Rgb = [241, 245, 249];
+const BRAND: Rgb = [11, 104, 114];
+const NAVY: Rgb = [23, 52, 79];
+const INK: Rgb = [17, 42, 65];
+const MUTED: Rgb = [74, 96, 115];
+const LINE: Rgb = [213, 224, 230];
+const MIST: Rgb = [238, 243, 245];
 const WHITE: Rgb = [255, 255, 255];
 
 function totalsLabel(totals: CurrencyTotals) {
@@ -81,7 +81,7 @@ export function exportPersonStatement(
   }
 
   // ---- Header band ----
-  doc.setFillColor(...INDIGO);
+  doc.setFillColor(...BRAND);
   doc.rect(0, 0, pageWidth, 34, "F");
   doc.setTextColor(...WHITE);
   doc.setFont("helvetica", "bold");
@@ -106,7 +106,7 @@ export function exportPersonStatement(
   let y = 48;
 
   // ---- Person row: avatar + name + prepared-by ----
-  const avatarColor = hexToRgb(person.color || "#4f46e5");
+  const avatarColor = hexToRgb(person.color || "#0b6872");
   const avatarR = 6.5;
   doc.setFillColor(...avatarColor);
   doc.circle(marginX + avatarR, y - avatarR + 2, avatarR, "F");
@@ -115,11 +115,11 @@ export function exportPersonStatement(
   doc.setFontSize(11.5);
   doc.text(initials(person.name), marginX + avatarR, y - avatarR + 4.3, { align: "center" });
 
-  doc.setTextColor(...SLATE_900);
+  doc.setTextColor(...INK);
   doc.setFontSize(13);
   doc.setFont("helvetica", "bold");
   doc.text(person.name, marginX + avatarR * 2 + 5, y - 3);
-  doc.setTextColor(...SLATE_500);
+  doc.setTextColor(...MUTED);
   doc.setFontSize(9);
   doc.setFont("helvetica", "normal");
   doc.text(t("pdf.preparedBy", { name: generatedBy }), marginX + avatarR * 2 + 5, y + 3);
@@ -127,14 +127,14 @@ export function exportPersonStatement(
   y += 14;
 
   // ---- Total unpaid summary ----
-  doc.setDrawColor(...SLATE_300);
-  doc.setFillColor(...SLATE_100);
+  doc.setDrawColor(...LINE);
+  doc.setFillColor(...MIST);
   doc.roundedRect(marginX, y, contentWidth, 18, 2, 2, "FD");
-  doc.setTextColor(...SLATE_500);
+  doc.setTextColor(...MUTED);
   doc.setFontSize(8.5);
   doc.setFont("helvetica", "normal");
   doc.text(t("pdf.totalUnpaid").toUpperCase(), marginX + 6, y + 7);
-  doc.setTextColor(...SLATE_900);
+  doc.setTextColor(...INK);
   doc.setFontSize(15);
   doc.setFont("helvetica", "bold");
   doc.text(totalsLabel(unpaidTotals), marginX + 6, y + 14.5);
@@ -142,7 +142,7 @@ export function exportPersonStatement(
   y += 28;
 
   if (expenses.length === 0) {
-    doc.setTextColor(...SLATE_500);
+    doc.setTextColor(...MUTED);
     doc.setFontSize(10);
     doc.setFont("helvetica", "normal");
     doc.text(t("pdf.noExpenses"), marginX, y);
@@ -157,7 +157,7 @@ export function exportPersonStatement(
     if (showMonthHeadings) {
       doc.setFontSize(11.5);
       doc.setFont("helvetica", "bold");
-      doc.setTextColor(...SLATE_900);
+      doc.setTextColor(...INK);
       doc.text(formatMonthYear(mg.monthKey, language), marginX, y);
       y += 7;
     }
@@ -169,7 +169,7 @@ export function exportPersonStatement(
       const dayLabel =
         dg.dueDay !== null ? t("cards.dueOnDay", { day: dg.dueDay }) : t("peopleDetail.noDueDay");
 
-      doc.setFillColor(...INDIGO_DARK);
+      doc.setFillColor(...NAVY);
       doc.roundedRect(marginX, y, contentWidth, 8, 1.2, 1.2, "F");
       doc.setTextColor(...WHITE);
       doc.setFontSize(9);
@@ -182,9 +182,9 @@ export function exportPersonStatement(
         const card = cardsById.get(cg.cardId);
         const meta = cardMeta(card);
 
-        doc.setFillColor(...SLATE_100);
+        doc.setFillColor(...MIST);
         doc.rect(marginX, y, contentWidth, 7.5, "F");
-        doc.setTextColor(...SLATE_900);
+        doc.setTextColor(...INK);
         doc.setFontSize(9.5);
         doc.setFont("helvetica", "bold");
         doc.text(cg.cardName, marginX + 3, y + 5.1);
@@ -192,12 +192,12 @@ export function exportPersonStatement(
           const nameWidth = doc.getTextWidth(cg.cardName);
           doc.setFont("helvetica", "normal");
           doc.setFontSize(8);
-          doc.setTextColor(...SLATE_500);
+          doc.setTextColor(...MUTED);
           doc.text(meta, marginX + 3 + nameWidth + 4, y + 5.1);
         }
         doc.setFont("helvetica", "bold");
         doc.setFontSize(9.5);
-        doc.setTextColor(...SLATE_900);
+        doc.setTextColor(...INK);
         doc.text(formatCurrency(cg.total, cg.expenses[0]?.currency), pageWidth - marginX - 3, y + 5.1, {
           align: "right",
         });
@@ -218,13 +218,13 @@ export function exportPersonStatement(
           styles: { fontSize: 8.5, cellPadding: { top: 2, bottom: 2, left: 3, right: 3 } },
           headStyles: {
             fillColor: WHITE,
-            textColor: SLATE_500,
+            textColor: MUTED,
             fontStyle: "normal",
             fontSize: 7.5,
             lineWidth: { bottom: 0.3 },
-            lineColor: SLATE_300,
+            lineColor: LINE,
           },
-          bodyStyles: { textColor: SLATE_900 },
+          bodyStyles: { textColor: INK },
           alternateRowStyles: { fillColor: [250, 250, 252] as Rgb },
           columnStyles: { 2: { halign: "left" }, 3: { halign: "left" } },
         });
@@ -233,15 +233,15 @@ export function exportPersonStatement(
       }
 
       ensureSpace(10);
-      doc.setDrawColor(...SLATE_300);
+      doc.setDrawColor(...LINE);
       doc.line(marginX, y - 2, pageWidth - marginX, y - 2);
       doc.setFontSize(9);
       doc.setFont("helvetica", "bold");
-      doc.setTextColor(...SLATE_500);
+      doc.setTextColor(...MUTED);
       const dayTotalLabel =
         dg.dueDay !== null ? t("peopleDetail.dueDayTotal", { day: dg.dueDay }) : t("peopleDetail.noDueDay");
       doc.text(dayTotalLabel, marginX, y + 3);
-      doc.setTextColor(...SLATE_900);
+      doc.setTextColor(...INK);
       doc.text(totalsLabel(dg.total), pageWidth - marginX, y + 3, { align: "right" });
       y += 12;
     }

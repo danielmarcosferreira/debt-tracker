@@ -11,7 +11,7 @@ export function LanguageSwitcher({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        "inline-flex items-center gap-0.5 rounded-full bg-slate-100 p-0.5 dark:bg-slate-800",
+        "inline-flex items-center gap-1 rounded-2xl bg-sunken p-1",
         className
       )}
     >
@@ -20,11 +20,13 @@ export function LanguageSwitcher({ className }: { className?: string }) {
           key={l.code}
           type="button"
           onClick={() => setLanguage(l.code)}
+          aria-label={l.label}
+          aria-pressed={language === l.code}
           className={cn(
-            "rounded-full px-2.5 py-1 text-xs font-medium uppercase transition",
+            "h-11 w-11 rounded-xl text-sm font-semibold uppercase transition",
             language === l.code
-              ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-100"
-              : "text-slate-500 dark:text-slate-400"
+              ? "bg-surface text-ink shadow-sm"
+              : "text-muted"
           )}
         >
           {l.code}

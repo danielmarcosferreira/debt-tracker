@@ -11,90 +11,93 @@ import { useAuth } from "@/lib/auth-context";
 import { useLanguage } from "@/lib/language-context";
 import { usePeople, useExpenses, addPerson } from "@/lib/data";
 import { personTotals } from "@/lib/aggregates";
-import { formatCurrency, initials } from "@/lib/utils";
+import { cn, currencyList, initials, totalsByCurrency } from "@/lib/utils";
+import { faceColor } from "@/components/cycle";
+import { Totals } from "@/components/Money";
+import { listSurface } from "@/components/ExpenseRow";
 import { PERSON_COLORS } from "@/lib/types";
+import type { CurrencyCode, Expense, Person } from "@/lib/types";
 import { Users, Plus, ChevronRight, Link2 } from "lucide-react";
 
 export default function PeoplePage() {
   const { user, profile } = useAuth();
   const { t, tc } = useLanguage();
-  const { people } = usePeople(user?.uid);
+  const { people, loading } = usePeople(user?.uid);
   const { expenses } = useExpenses(user?.uid);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const active = people.filter((p) => !p.inactive);
+  const inactive = people.filter((p) => p.inactive);
   const fallbackCurrency = profile?.defaultCurrency ?? "USD";
 
   return (
     <>
-      <TopBar title={t("people.title")} subtitle={tc("people.count", people.length)} />
+      <TopBar title={t("people.title")} subtitle={tc("people.count", active.length)} />
 
-      <main className="px-2 pt-5">
-        <Button onClick={() => setSheetOpen(true)} className="mb-4 w-full">
-          <Plus className="h-4 w-4" /> {t("people.addPerson")}
+      <main className="flex flex-col gap-4 px-4 pt-4">
+        {!loading && people.length === 0 && (
+          <EmptyState icon={Users} title={t("people.emptyTitle")} description={t("people.emptyDesc")} />
+        )}
+        {active.length > 0 && <PeopleList people={active} expenses={expenses} fallback={fallbackCurrency} />}
+        <Button variant="secondary" onClick={() => setSheetOpen(true)} className="w-full">
+          <Plus className="h-5 w-5" /> {t("people.addPerson")}
         </Button>
-
-        {people.length === 0 ? (
-          <EmptyState
-            icon={Users}
-            title={t("people.emptyTitle")}
-            description={t("people.emptyDesc")}
-          />
-        ) : (
-          <div className="flex flex-col gap-2.5">
-            {people.map((p) => {
-              const { owed, paid, count, expenses: personExpenses } = personTotals(
-                p.id,
-                expenses
-              );
-              const currency = personExpenses[0]?.currency ?? fallbackCurrency;
-              return (
-                <Link
-                  href={`/people/detail?id=${p.id}`}
-                  key={p.id}
-                  className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900"
-                >
-                  <div
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white"
-                    style={{ backgroundColor: p.color }}
-                  >
-                    {initials(p.name)}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
-                        {p.name}
-                      </p>
-                      {p.linkedUserId && (
-                        <Link2
-                          className="h-3.5 w-3.5 shrink-0 text-emerald-500"
-                          aria-label={t("people.linkedAccountAria")}
-                        />
-                      )}
-                    </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {tc("people.expenseCount", count)} ·{" "}
-                      {t("people.paid", { amount: formatCurrency(paid, currency) })}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p
-                      className={`text-sm font-semibold tabular-nums ${owed > 0 ? "text-amber-600 dark:text-amber-400" : "text-slate-400 dark:text-slate-500"}`}
-                    >
-                      {formatCurrency(owed, currency)}
-                    </p>
-                    <p className="text-xs text-slate-400 dark:text-slate-500">
-                      {t("people.owes")}
-                    </p>
-                  </div>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-300 dark:text-slate-600" />
-                </Link>
-              );
-            })}
-          </div>
+        {inactive.length > 0 && (
+          <section className="mt-2">
+            <h2 className="font-display text-lg font-bold">{t("people.inactiveTitle")}</h2>
+            <p className="mb-2 text-sm text-muted">{t("people.inactiveDesc")}</p>
+            <PeopleList people={inactive} expenses={expenses} fallback={fallbackCurrency} />
+          </section>
         )}
       </main>
 
       <PersonFormSheet open={sheetOpen} onClose={() => setSheetOpen(false)} />
     </>
+  );
+}
+
+function PeopleList({
+  people,
+  expenses,
+  fallback,
+}: {
+  people: Person[];
+  expenses: Expense[];
+  fallback: CurrencyCode;
+}) {
+  const { t, tc } = useLanguage();
+  return (
+    <div className={listSurface}>
+      {people.map((p) => {
+        const { owed, count, expenses: theirs } = personTotals(p.id, expenses);
+        return (
+          <Link href={`/people/detail?id=${p.id}`} key={p.id} className="flex min-h-[4.5rem] items-center gap-3 px-4 py-3">
+            <span
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
+              style={{ backgroundColor: faceColor(p.color) }}
+            >
+              {initials(p.name)}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5">
+                <span className="truncate font-semibold">{p.name}</span>
+                {p.linkedUserId && (
+                  <Link2 className="h-4 w-4 shrink-0 text-paid" aria-label={t("people.linkedAccountAria")} />
+                )}
+              </span>
+              <span className="block text-sm text-muted">{tc("people.expenseCount", count)}</span>
+              <span className="block text-sm text-muted">{t("people.paid", { amount: currencyList(theirs.filter((e) => e.paid), fallback) })}</span>
+            </span>
+            <span className="shrink-0 text-right">
+              <span className={cn("block font-display text-lg font-bold", owed > 0 ? "text-due" : "text-muted")}>
+                <Totals totals={totalsByCurrency(theirs.filter((e) => !e.paid))} fallback={fallback} />
+              </span>
+              <span className="block text-sm text-muted">{t("people.owes")}</span>
+            </span>
+            <ChevronRight className="h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
+          </Link>
+        );
+      })}
+    </div>
   );
 }
 
@@ -141,19 +144,20 @@ function PersonFormSheet({ open, onClose }: { open: boolean; onClose: () => void
             placeholder={t("personForm.emailPlaceholder")}
           />
         </Field>
-        <p className="-mt-2 text-xs text-slate-500 dark:text-slate-400">
+        <p className="-mt-2 text-xs text-muted">
           {t("personForm.emailHint")}
         </p>
         <Field label={t("personForm.color")} htmlFor="personColor">
           <div className="flex flex-wrap gap-2">
-            {PERSON_COLORS.map((c) => (
+            {PERSON_COLORS.map((c, i) => (
               <button
                 type="button"
                 key={c}
                 onClick={() => setColor(c)}
-                className={`h-8 w-8 rounded-full ring-offset-2 transition dark:ring-offset-slate-900 ${color === c ? "ring-2 ring-slate-900 dark:ring-white" : ""}`}
-                style={{ backgroundColor: c }}
-                aria-label={c}
+                className={`h-11 w-11 rounded-full ring-offset-2 ring-offset-surface ${color === c ? "ring-2 ring-ink" : ""}`}
+                style={{ backgroundColor: faceColor(c) }}
+                aria-label={t("common.colorN", { n: i + 1 })}
+                aria-pressed={color === c}
               />
             ))}
           </div>
