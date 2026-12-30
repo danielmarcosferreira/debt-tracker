@@ -1,8 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { useLanguage } from "@/lib/language-context";
 import { categoryLabel } from "@/lib/i18n";
-import { currencySymbol } from "@/lib/utils";
+import { currencySymbol, formatCurrency } from "@/lib/utils";
+import { splitAmount } from "@/lib/split";
 import { CATEGORIES } from "@/lib/types";
 import type { Card, Category, CurrencyCode, Person } from "@/lib/types";
 import { Chip } from "./ui/Chip";
@@ -98,45 +100,98 @@ export function CardChoice({ cards, value, onChange }: { cards: Card[]; value: s
   );
 }
 
-export function PersonChoice({
+/** Form value for the owner, next to people ids. */
+export const ME = "";
+
+/**
+ * Who an expense is for. One person by default; "split" lets several be
+ * picked, and shows what each will pay.
+ */
+export function PeopleChoice({
   people: everyone,
   value,
   onChange,
-  keepId,
+  keepIds = [],
+  total,
+  currency,
+  note,
 }: {
   people: Person[];
-  value: string;
-  onChange: (id: string) => void;
+  /** Person ids, with ME for the owner. Never empty. */
+  value: string[];
+  onChange: (ids: string[]) => void;
   /** Still offered even if they no longer use the cards, e.g. whoever an existing expense is for. */
-  keepId?: string | null;
+  keepIds?: string[];
+  /** Amount being divided, for the per-person preview. */
+  total: number;
+  currency: CurrencyCode;
+  note?: React.ReactNode;
 }) {
   const { t } = useLanguage();
-  const people = everyone.filter((p) => !p.inactive || p.id === keepId);
+  const [splitting, setSplitting] = useState(value.length > 1);
+  const people = everyone.filter((p) => !p.inactive || keepIds.includes(p.id));
+  const parts = splitAmount(total, value.length);
+  const nameOf = (id: string) => (id === ME ? t("form.me") : (everyone.find((p) => p.id === id)?.name ?? "?"));
+
+  const pick = (id: string) => {
+    if (!splitting) return onChange([id]);
+    if (!value.includes(id)) return onChange([...value, id]);
+    if (value.length > 1) onChange(value.filter((v) => v !== id));
+  };
+
   return (
-    <Group label={t("expenseForm.whoFor")}>
-      {people.length > MAX_CHIPS ? (
-        <Select value={value} onChange={(e) => onChange(e.target.value)} aria-label={t("expenseForm.whoFor")}>
-          <option value="">{t("expenseForm.meOwn")}</option>
-          {people.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </Select>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          <Chip selected={value === ""} onClick={() => onChange("")}>
-            {t("form.me")}
-          </Chip>
-          {people.map((p) => (
-            <Chip key={p.id} selected={value === p.id} onClick={() => onChange(p.id)}>
-              <span aria-hidden="true" className="h-3 w-3 rounded-full" style={{ backgroundColor: faceColor(p.color) }} />
-              {p.name}
+    <div className="flex flex-col gap-2">
+      <Group label={t("expenseForm.whoFor")}>
+        {people.length > MAX_CHIPS && !splitting ? (
+          <Select value={value[0]} onChange={(e) => pick(e.target.value)} aria-label={t("expenseForm.whoFor")}>
+            <option value={ME}>{t("expenseForm.meOwn")}</option>
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </Select>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            <Chip selected={value.includes(ME)} onClick={() => pick(ME)}>
+              {t("form.me")}
             </Chip>
-          ))}
-        </div>
+            {people.map((p) => (
+              <Chip key={p.id} selected={value.includes(p.id)} onClick={() => pick(p.id)}>
+                <span aria-hidden="true" className="h-3 w-3 rounded-full" style={{ backgroundColor: faceColor(p.color) }} />
+                {p.name}
+              </Chip>
+            ))}
+          </div>
+        )}
+      </Group>
+      {people.length > 0 && (
+        <label className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-line px-3.5">
+          <span className="text-base font-semibold">{t("split.toggle")}</span>
+          <input
+            type="checkbox"
+            checked={splitting}
+            onChange={(e) => {
+              setSplitting(e.target.checked);
+              if (!e.target.checked) onChange([value.includes(ME) ? ME : value[0]]);
+            }}
+            className="h-6 w-6 accent-[var(--brand)]"
+          />
+        </label>
       )}
-    </Group>
+      {splitting && value.length < 2 && <p className="text-sm text-muted">{t("split.pickMore")}</p>}
+      {value.length > 1 && (
+        <dl data-testid="split-preview" className="rounded-xl bg-sunken px-3.5 py-2">
+          {value.map((id, i) => (
+            <div key={id} className="flex items-baseline justify-between gap-3 py-1">
+              <dt className="min-w-0 truncate">{nameOf(id)}</dt>
+              <dd className="shrink-0 font-display font-bold">{formatCurrency(parts[i], currency)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {note}
+    </div>
   );
 }
 

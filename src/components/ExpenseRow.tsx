@@ -56,6 +56,11 @@ export function ExpenseRow({
             {e.installment.index}/{e.installment.count}
           </span>
         )}
+        {e.split && (
+          <span className="block text-sm text-muted">
+            {t("split.partOf", { amount: formatCurrency(e.split.total, e.currency) })}
+          </span>
+        )}
       </span>
     </>
   );

@@ -117,5 +117,7 @@ export interface Expense {
   invoiceMonth?: string;
   paid: boolean;
   installment?: InstallmentInfo | null;
+  /** Set when this is one person's part of a shared charge (see split.ts). `amount` is only their part; `total` is the full charge. */
+  split?: { groupId: string; count: number; total: number } | null;
   createdAt: number;
 }

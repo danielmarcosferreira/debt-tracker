@@ -18,6 +18,7 @@ import {
 } from "firebase/firestore";
 import { db } from "./firebase";
 import { addMonthsToKey, newId, shiftInstallmentDate } from "./utils";
+import { splitAmount, type ExpenseWrites, type SharePerson } from "./split";
 import type { Card, Person, Expense, CurrencyCode, Category } from "./types";
 
 const cardsCol = collection(db, "cards");
@@ -185,9 +186,8 @@ export interface NewExpenseInput {
   cardId: string;
   cardName: string;
   ownerName: string;
-  personId: string | null;
-  forSelf: boolean;
-  linkedUserId?: string | null;
+  /** Who it is for; with more than one, each gets an equal part. */
+  people: SharePerson[];
   description: string;
   amount: number;
   currency: CurrencyCode;
@@ -214,41 +214,32 @@ export async function addExpense(input: NewExpenseInput) {
     cardId: input.cardId,
     cardName: input.cardName,
     ownerName: input.ownerName,
-    personId: input.personId,
-    forSelf: input.forSelf,
-    linkedUserId: input.linkedUserId ?? null,
     description: input.description,
     currency: input.currency,
     category: input.category,
     paid: false,
     createdAt: Date.now(),
   };
-
-  if (count <= 1) {
-    await addDoc(expensesCol, {
-      ...base,
-      amount: input.amount,
-      date: input.date,
-      invoiceMonth: input.invoiceMonth,
-      installment: null,
-    });
-    return;
-  }
-
-  const groupId = newId();
-  const perInstallment = Math.round((input.amount / count) * 100) / 100;
+  const planId = newId();
+  const chargeAmount = Math.round((input.amount / count) * 100) / 100;
+  const parts = splitAmount(chargeAmount, input.people.length);
   const batch = writeBatch(db);
   const day = Number(input.date.slice(8, 10));
 
   for (let i = start; i <= count; i++) {
-    const iso = shiftInstallmentDate(input.date, i - start, day);
-    const ref = doc(expensesCol);
-    batch.set(ref, {
-      ...base,
-      amount: perInstallment,
-      date: iso,
-      invoiceMonth: addMonthsToKey(input.invoiceMonth, i - start),
-      installment: { groupId, index: i, count },
+    const split =
+      input.people.length > 1 ? { groupId: newId(), count: input.people.length, total: chargeAmount } : null;
+    input.people.forEach((person, n) => {
+      batch.set(doc(expensesCol), {
+        ...base,
+        ...person,
+        forSelf: person.personId === null,
+        amount: parts[n],
+        date: count > 1 ? shiftInstallmentDate(input.date, i - start, day) : input.date,
+        invoiceMonth: addMonthsToKey(input.invoiceMonth, i - start),
+        installment: count > 1 ? { groupId: planId, index: i, count } : null,
+        split,
+      });
     });
   }
   await batch.commit();
@@ -290,49 +281,18 @@ export async function updateExpense(id: string, data: Partial<Omit<Expense, "id"
   await updateDoc(doc(db, "expenses", id), data);
 }
 
-/** Fields that make sense to apply uniformly across a whole installment group. `date` is deliberately excluded — see `dateShifts` below for how date edits propagate instead. */
-export interface ExpenseSharedEdit {
-  description: string;
-  amount: number;
-  cardId: string;
-  cardName: string;
-  currency: CurrencyCode;
-  personId: string | null;
-  forSelf: boolean;
-  linkedUserId?: string | null;
-  category: Category;
-}
-
 /**
- * Edits one expense. When `futureIds` is non-empty, the shared fields are
- * also applied to every id in `futureIds`. When `dateShifts` is non-empty
- * (the expense's date actually changed and it belongs to an installment
- * group), every OTHER installment in the group — past or future — is
- * rescheduled by the same amount, so the whole plan stays evenly spaced.
- * A single batch commit covers all of it, merging both sets of edits when
- * an id appears in both (e.g. a future installment whose date also shifts).
+ * Commits an edit planned by `planExpenseWrites`, plus the new dates of any
+ * other installments that move along with it, all in one batch.
  */
-export async function updateExpenseWithScope(
-  expenseId: string,
-  date: string,
-  invoiceMonth: string,
-  shared: ExpenseSharedEdit,
-  futureIds: string[] = [],
+export async function saveExpenseWrites(
+  writes: ExpenseWrites,
   dateShifts: { id: string; date: string; invoiceMonth: string }[] = []
 ) {
-  const sharedData = { ...shared, linkedUserId: shared.linkedUserId ?? null };
-
-  if (futureIds.length === 0 && dateShifts.length === 0) {
-    await updateExpense(expenseId, { ...sharedData, date, invoiceMonth });
-    return;
-  }
-
-  const updates = new Map<string, Partial<Omit<Expense, "id">>>();
-  dateShifts.forEach(({ id, ...shifted }) => updates.set(id, shifted));
-  futureIds.forEach((id) => updates.set(id, { ...updates.get(id), ...sharedData }));
-
   const batch = writeBatch(db);
-  batch.update(doc(db, "expenses", expenseId), { ...sharedData, date, invoiceMonth });
-  updates.forEach((data, id) => batch.update(doc(db, "expenses", id), data));
+  writes.updates.forEach(({ id, data }) => batch.update(doc(db, "expenses", id), data));
+  writes.creates.forEach((data) => batch.set(doc(expensesCol), data));
+  writes.deletes.forEach(({ id }) => batch.delete(doc(db, "expenses", id)));
+  dateShifts.forEach(({ id, ...shifted }) => batch.update(doc(db, "expenses", id), shifted));
   await batch.commit();
 }

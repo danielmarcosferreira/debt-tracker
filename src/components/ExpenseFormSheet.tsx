@@ -5,7 +5,7 @@ import { Sheet, SheetFooter } from "./ui/Sheet";
 import { Button } from "./ui/Button";
 import { Field, Input } from "./ui/Input";
 import { EmptyState } from "./ui/EmptyState";
-import { AmountField, CardChoice, CategoryChoice, PersonChoice } from "./ExpenseFields";
+import { AmountField, CardChoice, CategoryChoice, ME, PeopleChoice } from "./ExpenseFields";
 import { InvoicePicker } from "./InvoicePicker";
 import { useAuth } from "@/lib/auth-context";
 import { useLanguage } from "@/lib/language-context";
@@ -81,7 +81,7 @@ function ExpenseForm({
   const [amount, setAmount] = useState("");
   const [chosenCard, setChosenCard] = useState(defaultCardId ?? "");
   const [lastCard] = useState(readLastCard);
-  const [personId, setPersonId] = useState("");
+  const [personIds, setPersonIds] = useState([ME]);
   const [category, setCategory] = useState<Category>(CATEGORIES[0]);
   const [date, setDate] = useState(todayISO);
   const [installments, setInstallments] = useState(false);
@@ -110,15 +110,15 @@ function ExpenseForm({
     if (!selectedCard) return setError("card");
     setSaving(true);
     try {
-      const person = people.find((p) => p.id === personId);
       await addExpense({
         ownerId: user.uid,
         cardId,
         cardName: selectedCard.name,
         ownerName: profile?.name ?? user.displayName ?? "",
-        personId: personId || null,
-        forSelf: !personId,
-        linkedUserId: person?.linkedUserId ?? null,
+        people: personIds.map((id) => ({
+          personId: id || null,
+          linkedUserId: people.find((p) => p.id === id)?.linkedUserId ?? null,
+        })),
         description: description.trim(),
         amount: Number(amount),
         currency: selectedCard.currency,
@@ -203,7 +203,6 @@ function ExpenseForm({
       {selectedCard && date && (
         <InvoicePicker card={selectedCard} value={invoiceMonth} suggested={autoInvoice} onChange={setPickedInvoice} />
       )}
-      <PersonChoice people={people} value={personId} onChange={setPersonId} />
       <CategoryChoice value={category} onChange={setCategory} />
 
       <label className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-line px-3.5">
@@ -268,6 +267,19 @@ function ExpenseForm({
           {start > 1 && <p className="text-sm text-muted">{t("expenseForm.dateForInstallmentHint")}</p>}
         </div>
       )}
+
+      <PeopleChoice
+        people={people}
+        value={personIds}
+        onChange={setPersonIds}
+        total={Math.round((Number(amount) / (installments ? count : 1)) * 100) / 100}
+        currency={currency}
+        note={
+          installments && personIds.length > 1 ? (
+            <p className="text-sm text-muted">{t("split.perInstallment")}</p>
+          ) : null
+        }
+      />
 
       <SheetFooter>
         <div className="flex w-full flex-col gap-2">
