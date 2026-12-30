@@ -3,15 +3,16 @@
 import { useState } from "react";
 import { Sheet, SheetFooter } from "./ui/Sheet";
 import { DeleteExpenseDialog } from "./DeleteExpenseDialog";
-import { AmountField, CardChoice, CategoryChoice, PersonChoice } from "./ExpenseFields";
+import { AmountField, CardChoice, CategoryChoice, ME, PeopleChoice } from "./ExpenseFields";
 import { Trash2 } from "lucide-react";
 import { Button } from "./ui/Button";
 import { Field, Input } from "./ui/Input";
 import { useLanguage } from "@/lib/language-context";
 import { invoiceMonthFor } from "@/lib/billing";
 import { InvoicePicker } from "./InvoicePicker";
-import { addMonthsToKey, billingMonth, cn, monthDiff, shiftInstallmentDate } from "@/lib/utils";
-import { updateExpenseWithScope } from "@/lib/data";
+import { addMonthsToKey, billingMonth, cn, monthDiff, newId, shiftInstallmentDate } from "@/lib/utils";
+import { saveExpenseWrites } from "@/lib/data";
+import { otherCharges, planExpenseWrites, sharesOf, sumAmounts, type ChargeEdit } from "@/lib/split";
 import type { Card, Category, Expense, Person } from "@/lib/types";
 
 interface EditExpenseDialogProps {
@@ -88,12 +89,19 @@ function EditExpenseForm({
 }) {
   const { t } = useLanguage();
   const [description, setDescription] = useState(expense.description);
-  const [amount, setAmount] = useState(expense.amount.toString());
+  // The form edits the whole charge, whoever's part was tapped.
+  const shares = sharesOf(expense, allExpenses);
+  const [originalPeople] = useState(() =>
+    shares
+      .map((s) => s.personId ?? ME)
+      .sort((a, b) => Number(b === ME) - Number(a === ME) || a.localeCompare(b))
+  );
+  const [amount, setAmount] = useState(() => sumAmounts(shares).toString());
   const [date, setDate] = useState(expense.date);
   const [cardId, setCardId] = useState(expense.cardId);
-  const [personId, setPersonId] = useState(expense.personId ?? "");
+  const [personIds, setPersonIds] = useState(originalPeople);
   const [category, setCategory] = useState<Category>(expense.category);
-  const [mode, setMode] = useState<"only" | "future">("only");
+  const [pickedMode, setMode] = useState<"only" | "future" | null>(null);
 
   const selectedCard = cards.find((c) => c.id === cardId);
   // Untouched date and card keep the invoice it's already on; changing either
@@ -105,72 +113,74 @@ function EditExpenseForm({
       : invoiceMonthFor(date, selectedCard);
   const invoiceMonth = pickedInvoice ?? autoInvoice;
   const installment = expense.installment ?? null;
-  const future = installment
-    ? allExpenses.filter(
-        (e) =>
-          e.id !== expense.id &&
-          e.installment?.groupId === installment.groupId &&
-          e.installment.index > installment.index
-      )
-    : [];
+  // Every OTHER installment, past or future — rescheduled together when this
+  // installment's date changes.
+  const others = otherCharges(expense, allExpenses);
+  const future = others.filter((c) => c[0].installment!.index > (installment?.index ?? 0));
   const hasFuture = future.length > 0;
-  // Every OTHER installment in the group, past or future — used to reschedule
-  // the whole plan together when this installment's date changes.
-  const otherInstallments = installment
-    ? allExpenses.filter(
-        (e) => e.id !== expense.id && e.installment?.groupId === installment.groupId
-      )
-    : [];
+  // Sharing a purchase is nearly always about what's still to come, so a
+  // change of people applies to later installments unless told otherwise.
+  const peopleChanged =
+    personIds.length !== originalPeople.length || personIds.some((id) => !originalPeople.includes(id));
+  const mode = hasFuture ? (pickedMode ?? (peopleChanged ? "future" : "only")) : "only";
+
+  const invoiceDelta = monthDiff(billingMonth(expense), invoiceMonth);
+  const dateChanged = !!date && date !== expense.date;
+  /** Where another installment ends up: a new date moves the whole plan, a new invoice alone only what's being edited. */
+  const moved = (other: Expense): { date: string; invoiceMonth?: string } => {
+    if (!dateChanged && invoiceDelta === 0) return { date: other.date, invoiceMonth: other.invoiceMonth };
+    return {
+      date: dateChanged
+        ? shiftInstallmentDate(
+            other.date,
+            monthDiff(expense.date.slice(0, 7), date.slice(0, 7)),
+            Number(date.slice(8, 10))
+          )
+        : other.date,
+      invoiceMonth: addMonthsToKey(billingMonth(other), invoiceDelta),
+    };
+  };
+  const edited: ChargeEdit[] = [
+    { shares, date, invoiceMonth },
+    ...(mode === "future" ? future.map((c) => ({ shares: c, ...moved(c[0]) })) : []),
+  ];
+  const plan = () =>
+    planExpenseWrites(
+      edited,
+      {
+        description: description.trim(),
+        amount: Number(amount),
+        cardId,
+        cardName: selectedCard?.name ?? expense.cardName,
+        currency: selectedCard?.currency ?? expense.currency,
+        category,
+      },
+      personIds.map((id) => ({
+        personId: id || null,
+        linkedUserId: people.find((p) => p.id === id)?.linkedUserId ?? null,
+      })),
+      newId
+    );
+  const preview = peopleChanged ? plan() : null;
+  const losesPaid = !!preview?.deletes.some((e) => e.paid);
+  const addsToPaid = !!preview?.creates.length && edited.some((c) => c.shares.some((e) => e.paid));
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!description.trim() || !amount || !selectedCard) return;
     setSaving(true);
     try {
-      const person = people.find((p) => p.id === personId);
-      const invoiceDelta = monthDiff(billingMonth(expense), invoiceMonth);
-      // A new date reschedules the whole plan; a new invoice alone only moves
-      // later installments, and only when they're part of this edit.
-      const dateShifts =
-        otherInstallments.length > 0 && date !== expense.date
-          ? (() => {
-              const oldDate = new Date(expense.date + "T00:00:00");
-              const newDate = new Date(date + "T00:00:00");
-              const deltaMonths =
-                (newDate.getFullYear() - oldDate.getFullYear()) * 12 +
-                (newDate.getMonth() - oldDate.getMonth());
-              const day = newDate.getDate();
-              return otherInstallments.map((other) => ({
-                id: other.id,
-                date: shiftInstallmentDate(other.date, deltaMonths, day),
-                invoiceMonth: addMonthsToKey(billingMonth(other), invoiceDelta),
-              }));
-            })()
-          : invoiceDelta !== 0 && mode === "future"
-            ? future.map((other) => ({
-                id: other.id,
-                date: other.date,
-                invoiceMonth: addMonthsToKey(billingMonth(other), invoiceDelta),
-              }))
-            : [];
-      await updateExpenseWithScope(
-        expense.id,
-        date,
-        invoiceMonth,
-        {
-          description: description.trim(),
-          amount: Number(amount),
-          cardId,
-          cardName: selectedCard.name,
-          currency: selectedCard.currency,
-          personId: personId || null,
-          forSelf: !personId,
-          linkedUserId: person?.linkedUserId ?? null,
-          category,
-        },
-        hasFuture && mode === "future" ? future.map((f) => f.id) : [],
-        dateShifts
-      );
+      const shifts = dateChanged
+        ? others
+            .filter((c) => !edited.some((x) => x.shares === c))
+            .flat()
+            .map((other) => ({
+              id: other.id,
+              date: moved(other).date,
+              invoiceMonth: addMonthsToKey(billingMonth(other), invoiceDelta),
+            }))
+        : [];
+      await saveExpenseWrites(plan(), shifts);
       onClose();
     } finally {
       setSaving(false);
@@ -214,11 +224,28 @@ function EditExpenseForm({
           }}
         />
       </Field>
-      {otherInstallments.length > 0 && <p className="-mt-2 text-sm text-muted">{t("editExpense.dateShiftHint")}</p>}
+      {others.length > 0 && <p className="-mt-2 text-sm text-muted">{t("editExpense.dateShiftHint")}</p>}
       {selectedCard && date && (
         <InvoicePicker card={selectedCard} value={invoiceMonth} suggested={autoInvoice} onChange={setPickedInvoice} />
       )}
-      <PersonChoice people={people} value={personId} onChange={setPersonId} keepId={expense.personId} />
+      <PeopleChoice
+        people={people}
+        value={personIds}
+        onChange={setPersonIds}
+        keepIds={originalPeople}
+        total={Number(amount)}
+        currency={selectedCard?.currency ?? expense.currency}
+        note={
+          <>
+            {addsToPaid && <p className="text-sm text-muted">{t("split.newUnpaid")}</p>}
+            {losesPaid && (
+              <p role="status" className="rounded-lg bg-due-soft px-3 py-2 text-sm font-semibold text-due">
+                {t("split.losesPaid")}
+              </p>
+            )}
+          </>
+        }
+      />
       <CategoryChoice value={category} onChange={setCategory} />
 
       {hasFuture && installment && (

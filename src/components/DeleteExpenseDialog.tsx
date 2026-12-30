@@ -5,7 +5,8 @@ import { Sheet } from "./ui/Sheet";
 import { Button } from "./ui/Button";
 import { useLanguage } from "@/lib/language-context";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
-import { deleteExpense, deleteExpenses } from "@/lib/data";
+import { deleteExpenses } from "@/lib/data";
+import { otherCharges, sharesOf, sumAmounts } from "@/lib/split";
 import type { Expense } from "@/lib/types";
 
 interface DeleteExpenseDialogProps {
@@ -64,24 +65,18 @@ function DeleteExpenseForm({
   const [mode, setMode] = useState<"only" | "future">("only");
 
   const installment = expense.installment ?? null;
-  const future = installment
-    ? allExpenses.filter(
-        (e) =>
-          e.id !== expense.id &&
-          e.installment?.groupId === installment.groupId &&
-          e.installment.index > installment.index
-      )
-    : [];
+  // A shared charge goes as a whole; removing just one person is an edit.
+  const shares = sharesOf(expense, allExpenses);
+  const future = otherCharges(expense, allExpenses).filter(
+    (c) => c[0].installment!.index > (installment?.index ?? 0)
+  );
   const hasFuture = future.length > 0;
 
   const onConfirm = async () => {
     setDeleting(true);
     try {
-      if (hasFuture && mode === "future") {
-        await deleteExpenses([expense.id, ...future.map((e) => e.id)]);
-      } else {
-        await deleteExpense(expense.id);
-      }
+      const charges = hasFuture && mode === "future" ? [shares, ...future] : [shares];
+      await deleteExpenses(charges.flat().map((e) => e.id));
       onClose();
     } finally {
       setDeleting(false);
@@ -101,8 +96,9 @@ function DeleteExpenseForm({
         </p>
         <p className="text-xs text-muted">
           {formatDate(expense.date, language)}
-          <span className="ml-3 font-semibold">{formatCurrency(expense.amount, expense.currency)}</span>
+          <span className="ml-3 font-semibold">{formatCurrency(sumAmounts(shares), expense.currency)}</span>
         </p>
+        {shares.length > 1 && <p className="mt-1 text-sm">{t("split.deleteAll", { count: shares.length })}</p>}
       </div>
 
       {hasFuture && installment ? (

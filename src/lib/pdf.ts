@@ -209,9 +209,13 @@ export function exportPersonStatement(
           head: [[t("pdf.colDate"), t("pdf.colDescription"), t("pdf.colAmount"), t("pdf.colStatus")]],
           body: cg.expenses.map((e) => [
             formatDate(e.date, language),
-            e.installment
-              ? `${e.description} (${e.installment.index}/${e.installment.count})`
-              : e.description,
+            [
+              e.description,
+              e.installment && `(${e.installment.index}/${e.installment.count})`,
+              e.split && `(${t("split.partOf", { amount: formatCurrency(e.split.total, e.currency) })})`,
+            ]
+              .filter(Boolean)
+              .join(" "),
             formatCurrency(e.amount, e.currency),
             e.paid ? t("pdf.paid") : t("pdf.unpaid"),
           ]),
